@@ -1,6 +1,8 @@
 """
 FastAPI Main Application Entry Point.
 Initializes routers, CORS middleware, and application lifecycle.
+Heavy modules (chromadb, langgraph) are imported lazily after startup
+to keep cold-start time fast.
 """
 
 from contextlib import asynccontextmanager
@@ -16,13 +18,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.analysis import router as analysis_router
-from app.api.chat import router as chat_router
+# ── Lightweight routers (no heavy deps) — imported eagerly ──────────────────
+from app.api.health import router as health_router
+from app.api.projects import router as projects_router
 from app.api.findings import router as findings_router
 from app.api.graph import router as graph_router
-from app.api.health import router as health_router
-from app.api.llm import router as llm_router
-from app.api.projects import router as projects_router
 from app.config import get_settings
 from app.db.session import init_db
 
@@ -32,6 +32,8 @@ async def lifespan(app: FastAPI):
     """
     Application lifespan manager.
     Runs initialization logic on startup and cleanup logic on shutdown.
+    Heavy routers (LLM, chat, analysis) that depend on chromadb / langgraph
+    are registered here so their imports don't block server cold-start.
     """
     settings = get_settings()
     # Ensure workspace directory exists
@@ -40,6 +42,17 @@ async def lifespan(app: FastAPI):
     init_db()
     print(f"[{settings.APP_NAME}] Initialized database and workspace at: {settings.WORKSPACE_DIR.resolve()}")
     print(f"[{settings.APP_NAME}] CORS origins: {settings.CORS_ORIGINS}")
+
+    # ── Lazy-load heavy routers after DB is ready ────────────────────────────
+    print(f"[{settings.APP_NAME}] Loading LLM / analysis / chat routers...")
+    from app.api.llm import router as llm_router          # imports langgraph indirectly
+    from app.api.analysis import router as analysis_router  # imports langgraph
+    from app.api.chat import router as chat_router          # imports chromadb
+    app.include_router(llm_router)
+    app.include_router(analysis_router)
+    app.include_router(chat_router)
+    print(f"[{settings.APP_NAME}] All routers registered. Server is fully ready.")
+
     yield
     print(f"[{settings.APP_NAME}] Shutting down.")
 
@@ -68,14 +81,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Register API Routers
+# Register lightweight routers eagerly
+# Heavy routers (llm, analysis, chat) are registered inside lifespan() above
 app.include_router(health_router)
 app.include_router(projects_router)
-app.include_router(analysis_router)
 app.include_router(graph_router)
 app.include_router(findings_router)
-app.include_router(llm_router)
-app.include_router(chat_router)
 
 
 
