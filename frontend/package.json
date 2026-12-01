@@ -16,6 +16,7 @@
     "dagre": "^0.8.5",
     "elkjs": "^0.12.2",
     "framer-motion": "^14.14.0",
+    "html-to-image": "^1.11.13",
     "lucide-react": "^1.55.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
