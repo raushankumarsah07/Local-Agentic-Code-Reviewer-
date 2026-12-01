@@ -27,13 +27,32 @@ import ChatRepository from './ChatRepository';
 import DocumentationViewer from './DocumentationViewer';
 
 
-export default function ProjectDashboard({ projectId, onBack }) {
+export default function ProjectDashboard({
+  projectId,
+  onBack,
+  externalTab,
+  onTabChange,
+  onProjectLoaded,
+  onFindingsCountChange,
+  externalSearch,
+}) {
   const activeProjectId = typeof projectId === 'object' && projectId !== null
     ? (projectId.project_id || projectId.id || '')
     : String(projectId || '');
 
-  // Sub-view tab: 'graph' | 'findings'
-  const [activeTab, setActiveTab] = useState('graph');
+  // Sub-view tab: 'graph' | 'findings' | 'chat' | 'docs'
+  const [activeTab, setActiveTabState] = useState(externalTab || 'graph');
+
+  const setActiveTab = (tab) => {
+    setActiveTabState(tab);
+    if (onTabChange) onTabChange(tab);
+  };
+
+  useEffect(() => {
+    if (externalTab && externalTab !== activeTab) {
+      setActiveTabState(externalTab);
+    }
+  }, [externalTab]);
 
   const [project, setProject] = useState(null);
   const [graphData, setGraphData] = useState(null);
@@ -120,7 +139,10 @@ export default function ProjectDashboard({ projectId, onBack }) {
       ]);
       setProject(projData);
       setGraphData(graphRes);
-      setFindingsCount(summaryRes?.total || 0);
+      const totalFindings = summaryRes?.total || 0;
+      setFindingsCount(totalFindings);
+      if (onProjectLoaded) onProjectLoaded(projData);
+      if (onFindingsCountChange) onFindingsCountChange(totalFindings);
     } catch (err) {
       setError(err.message || 'Failed to load project architecture');
     } finally {
@@ -162,8 +184,14 @@ export default function ProjectDashboard({ projectId, onBack }) {
     setSourceModalHighlight(highlightRange);
   };
 
+  useEffect(() => {
+    if (typeof externalSearch === 'string') {
+      setSearchQuery(externalSearch);
+    }
+  }, [externalSearch]);
+
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)] bg-slate-950 text-slate-100 overflow-hidden relative">
+    <div className="flex flex-col h-full bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-hidden relative">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 bg-emerald-950/90 border border-emerald-500/40 text-emerald-200 px-4 py-2 rounded-xl shadow-2xl flex items-center space-x-2 text-xs backdrop-blur animate-fadeIn">

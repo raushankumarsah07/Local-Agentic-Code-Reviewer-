@@ -1,0 +1,165 @@
+/* ============================================================================
+ * Design System Tokens — Local Agentic Code Reviewer & Architecture Grapher
+ * Supports layered Dark theme (default) and crisp Light theme.
+ * All text pairs meet WCAG AA contrast requirements.
+ * ============================================================================ */
+
+:root,
+:root[data-theme='dark'] {
+  /* Layered Surfaces (no pure #000000) */
+  --bg-canvas: #0b101b;
+  --bg-surface-1: #111827;
+  --bg-surface-2: #172033;
+  --bg-surface-3: #1e293b;
+  --bg-elevated: #222f46;
+  --bg-glass: rgba(17, 24, 39, 0.82);
+
+  /* Text Hierarchy (WCAG AA on --bg-surface-1 / --bg-canvas) */
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-inverse: #0f172a;
+
+  /* Borders & Dividers */
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-default: rgba(148, 163, 184, 0.24);
+  --border-strong: rgba(148, 163, 184, 0.38);
+
+  /* Brand / Accent */
+  --accent-primary: #6366f1;
+  --accent-hover: #818cf8;
+  --accent-soft: rgba(99, 102, 241, 0.16);
+  --accent-border: rgba(129, 140, 248, 0.36);
+  --accent-glow: 0 0 24px rgba(99, 102, 241, 0.22);
+
+  /* Status Colors */
+  --status-success: #34d399;
+  --status-success-bg: rgba(16, 185, 129, 0.14);
+  --status-warning: #fbbf24;
+  --status-warning-bg: rgba(245, 158, 11, 0.14);
+  --status-danger: #fb7185;
+  --status-danger-bg: rgba(244, 63, 94, 0.14);
+
+  /* Severity Scale (consistent across charts, badges, and graph nodes) */
+  --sev-critical: #f43f5e;
+  --sev-critical-bg: rgba(244, 63, 94, 0.16);
+  --sev-critical-border: rgba(251, 113, 133, 0.42);
+  --sev-high: #fb923c;
+  --sev-high-bg: rgba(249, 115, 22, 0.16);
+  --sev-high-border: rgba(251, 146, 60, 0.42);
+  --sev-medium: #facc15;
+  --sev-medium-bg: rgba(234, 179, 8, 0.16);
+  --sev-medium-border: rgba(250, 204, 21, 0.42);
+  --sev-low: #38bdf8;
+  --sev-low-bg: rgba(56, 189, 248, 0.16);
+  --sev-low-border: rgba(56, 189, 248, 0.42);
+  --sev-info: #94a3b8;
+  --sev-info-bg: rgba(148, 163, 184, 0.16);
+  --sev-info-border: rgba(148, 163, 184, 0.34);
+
+  /* Folder / Package Palette (8 distinct hues tuned for dark mode) */
+  --folder-0: #818cf8;
+  --folder-1: #38bdf8;
+  --folder-2: #34d399;
+  --folder-3: #fbbf24;
+  --folder-4: #f472b6;
+  --folder-5: #a78bfa;
+  --folder-6: #2dd4bf;
+  --folder-7: #fb923c;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(2, 6, 23, 0.35);
+  --shadow-md: 0 8px 24px rgba(2, 6, 23, 0.45);
+  --shadow-lg: 0 16px 40px rgba(2, 6, 23, 0.55);
+
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radii & Motion */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --transition-fast: 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-base: 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme='light'] {
+  /* Layered Light Surfaces */
+  --bg-canvas: #f4f6fb;
+  --bg-surface-1: #ffffff;
+  --bg-surface-2: #f1f5f9;
+  --bg-surface-3: #e2e8f0;
+  --bg-elevated: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.88);
+
+  /* Text Hierarchy (WCAG AA on white / #f4f6fb) */
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --text-inverse: #ffffff;
+
+  /* Borders & Dividers */
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-default: rgba(15, 23, 42, 0.14);
+  --border-strong: rgba(15, 23, 42, 0.26);
+
+  /* Brand / Accent */
+  --accent-primary: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: rgba(79, 70, 229, 0.1);
+  --accent-border: rgba(79, 70, 229, 0.28);
+  --accent-glow: 0 0 20px rgba(79, 70, 229, 0.14);
+
+  /* Status Colors */
+  --status-success: #059669;
+  --status-success-bg: rgba(5, 150, 105, 0.1);
+  --status-warning: #d97706;
+  --status-warning-bg: rgba(217, 119, 6, 0.1);
+  --status-danger: #e11d48;
+  --status-danger-bg: rgba(225, 29, 72, 0.1);
+
+  /* Severity Scale (tuned for light backgrounds) */
+  --sev-critical: #e11d48;
+  --sev-critical-bg: rgba(225, 29, 72, 0.1);
+  --sev-critical-border: rgba(225, 29, 72, 0.3);
+  --sev-high: #ea580c;
+  --sev-high-bg: rgba(234, 88, 12, 0.1);
+  --sev-high-border: rgba(234, 88, 12, 0.3);
+  --sev-medium: #ca8a04;
+  --sev-medium-bg: rgba(202, 138, 4, 0.12);
+  --sev-medium-border: rgba(202, 138, 4, 0.32);
+  --sev-low: #0284c7;
+  --sev-low-bg: rgba(2, 132, 199, 0.1);
+  --sev-low-border: rgba(2, 132, 199, 0.3);
+  --sev-info: #475569;
+  --sev-info-bg: rgba(71, 85, 105, 0.1);
+  --sev-info-border: rgba(71, 85, 105, 0.24);
+
+  /* Folder / Package Palette (8 distinct hues tuned for light mode) */
+  --folder-0: #4f46e5;
+  --folder-1: #0284c7;
+  --folder-2: #059669;
+  --folder-3: #d97706;
+  --folder-4: #db2777;
+  --folder-5: #7c3aed;
+  --folder-6: #0d9488;
+  --folder-7: #ea580c;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 14px 32px rgba(15, 23, 42, 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
