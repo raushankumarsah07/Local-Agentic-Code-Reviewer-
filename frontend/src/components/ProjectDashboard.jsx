@@ -59,8 +59,9 @@ export default function ProjectDashboard({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Findings count badge
+  // Findings count badge + findings list for graph severity encoding
   const [findingsCount, setFindingsCount] = useState(0);
+  const [findingsList, setFindingsList] = useState([]);
 
   // Filters & Controls (Graph View)
   const [searchQuery, setSearchQuery] = useState('');
@@ -132,15 +133,17 @@ export default function ProjectDashboard({
     setLoading(true);
     setError(null);
     try {
-      const [projData, graphRes, summaryRes] = await Promise.all([
+      const [projData, graphRes, summaryRes, findingsRes] = await Promise.all([
         api.getProject(activeProjectId),
         api.getProjectGraph(activeProjectId, includeExternal),
         api.getFindingsSummary(activeProjectId).catch(() => ({ total: 0 })),
+        api.getFindings(activeProjectId, { limit: 500 }).catch(() => ({ findings: [] })),
       ]);
       setProject(projData);
       setGraphData(graphRes);
       const totalFindings = summaryRes?.total || 0;
       setFindingsCount(totalFindings);
+      setFindingsList(findingsRes?.findings || []);
       if (onProjectLoaded) onProjectLoaded(projData);
       if (onFindingsCountChange) onFindingsCountChange(totalFindings);
     } catch (err) {
@@ -460,29 +463,13 @@ export default function ProjectDashboard({
               {/* Graph Canvas */}
               <div className="flex-1 h-full relative">
                 <ArchitectureGraph
+                  projectId={activeProjectId}
                   graphData={graphData}
+                  findings={findingsList}
                   searchQuery={searchQuery}
                   onNodeClick={handleNodeClick}
                   selectedNodeId={selectedNode?.id}
                 />
-
-                {/* Graph Legend & Status Overlay */}
-                <div className="absolute bottom-4 left-4 z-10 bg-slate-900/90 border border-slate-800 rounded-xl p-3 text-[11px] backdrop-blur flex flex-col gap-1.5 shadow-xl max-w-xs">
-                  <span className="font-semibold text-slate-300">Graph Stats</span>
-                  <div className="flex items-center space-x-3 text-slate-400">
-                    <span>{graphData?.nodes?.length || 0} nodes</span>
-                    <span>•</span>
-                    <span>{graphData?.edges?.length || 0} imports</span>
-                  </div>
-                  <div className="flex items-center gap-2 pt-1 border-t border-slate-800 text-[10px] text-slate-400">
-                    <span className="flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-brand-400 inline-block" /> Internal File
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-slate-600 inline-block" /> External Lib
-                    </span>
-                  </div>
-                </div>
               </div>
 
               {/* Side Drawer for Node Details */}
