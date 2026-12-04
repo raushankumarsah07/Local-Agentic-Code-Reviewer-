@@ -406,7 +406,7 @@ class RepositoryChatEngine:
         project = crud.get_project(db, project_id) if (db and project_id) else None
         files_list = crud.get_project_files(db, project_id, limit=50)[0] if (db and project_id) else []
         entities_list = crud.get_project_entities(db, project_id) if (db and project_id) else []
-        findings_list = crud.get_findings(db, project_id, limit=25)[0] if (db and project_id) else []
+        findings_list = crud.get_project_findings(db, project_id, limit=25)[0] if (db and project_id) else []
 
         # 1. Findings / Security / Bugs / Errors / Quality intent
         security_keywords = ("bug", "error", "issue", "finding", "security", "vulnerab", "complex", "dead code", "warning", "problem", "secret")
