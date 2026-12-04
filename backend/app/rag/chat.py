@@ -519,11 +519,13 @@ class RepositoryChatEngine:
                 top = pf.path.split("/")[0] if "/" in pf.path else "(root)"
                 folder_groups.setdefault(top, []).append(pf.path)
 
+            # Also fetch dependency edges for data-flow summary
+            edges_list = crud.get_project_edges(db, project_id) if (db and project_id) else []
+
             lines = [f"### Architecture & Purpose: `{proj_name}`"]
             if readme_summary:
                 lines.append(f"- **What This Repo Does:** {readme_summary}")
             else:
-                # Dynamically infer domain & usage from real file names and stack
                 key_names = [Path(pf.path).stem for pf in meaningful_files if Path(pf.path).suffix in (".py", ".js", ".jsx", ".ts", ".tsx")][:6]
                 stack_part = f" built with **{', '.join(detected_stack)}**" if detected_stack else ""
                 files_part = f" featuring modules like {', '.join(f'`{n}`' for n in key_names)}" if key_names else ""
@@ -541,23 +543,53 @@ class RepositoryChatEngine:
                 lang_str = ", ".join(f"{k} ({v})" for k, v in sorted(langs.items(), key=lambda x: -x[1])[:6])
                 lines.append(f"- **Languages & Scale:** {lang_str} • **{project.total_files if project else len(files_list)} files** ({project.total_lines if project else 0} lines)")
 
-            lines.append("\n### Module Structure & Responsibilities")
-            for folder, paths in list(folder_groups.items())[:6]:
-                role_hint = ""
+            # Plain-English Layer & Module Breakdown
+            lines.append("\n### How the Project Is Organized (Layer by Layer)")
+            role_hints = {
+                "client": "Frontend user interface, pages, and components",
+                "frontend": "Frontend user interface, pages, and components",
+                "web": "Web UI templates and client-side logic",
+                "ui": "Reusable UI components and views",
+                "server": "Backend server, API endpoints, and database logic",
+                "backend": "Backend server, API endpoints, and core logic",
+                "api": "HTTP/REST route handlers and request validation",
+                "routes": "URL route definitions and endpoint mapping",
+                "controllers": "Request handling and response orchestration",
+                "services": "Core business logic and external integrations",
+                "models": "Database schemas, entities, and data structures",
+                "utils": "Shared helper functions, validators, and security utilities",
+                "helpers": "Reusable utility and formatting helpers",
+                "config": "Application configuration and environment settings",
+                "docs": "Project and architecture documentation",
+                "tests": "Automated unit and integration tests",
+                "test": "Automated unit and integration tests",
+                "scripts": "Setup, seeding, and automation scripts",
+            }
+            for folder, paths in list(folder_groups.items())[:7]:
                 fl = folder.lower()
-                if fl in ("client", "frontend", "web", "ui"):
-                    role_hint = " — Frontend UI & client components"
-                elif fl in ("server", "backend", "api"):
-                    role_hint = " — Backend API, routes & business logic"
-                elif fl in ("docs", "doc"):
-                    role_hint = " — Documentation"
-                elif fl in ("tests", "test"):
-                    role_hint = " — Automated test suite"
+                hint = role_hints.get(fl, "Core application source files" if folder == "(root)" else f"`{folder}` module files")
                 sample_links = ", ".join(f"[{p}:1-40]" for p in paths[:3])
-                lines.append(f"- **`{folder}/`** ({len(paths)} files{role_hint}): {sample_links}")
+                lines.append(f"- **`{folder}/`** ({len(paths)} files) — **{hint}:** {sample_links}")
+
+            # Execution & Dependency Flow (derived from actual graph edges & entry points)
+            entry_candidates = [
+                pf.path for pf in meaningful_files
+                if Path(pf.path).name.lower() in ("main.py", "app.py", "server.py", "server.js", "app.js", "index.js", "index.jsx", "main.jsx")
+            ]
+            if entry_candidates or edges_list:
+                lines.append("\n### How Everything Connects (Execution Flow)")
+                if entry_candidates:
+                    lines.append(f"- **1. Entry Point (Start Here):** Execution starts in {', '.join(f'[{p}:1-40]' for p in entry_candidates[:2])}, which initializes the app and wires modules together.")
+                if edges_list:
+                    internal_edges = [e for e in edges_list if not e.is_external]
+                    lines.append(f"- **2. Internal Dependencies:** There are **{len(internal_edges)} internal import connection(s)** linking layers together (view them visually in the **Graph** tab).")
+                if entities_list:
+                    classes = [e for e in entities_list if e.entity_type == "class"]
+                    funcs = [e for e in entities_list if e.entity_type == "function"]
+                    lines.append(f"- **3. Code Building Blocks:** Parsed **{len(classes)} class(es)** and **{len(funcs)} function(s)** across the codebase.")
 
             if entities_list:
-                lines.append("\n### Core Code Entities")
+                lines.append("\n### Key Classes & Functions")
                 classes = [e for e in entities_list if e.entity_type == "class"][:5]
                 funcs = [e for e in entities_list if e.entity_type == "function"][:6]
                 if classes:
@@ -565,13 +597,25 @@ class RepositoryChatEngine:
                 if funcs:
                     lines.append("- **Functions:** " + ", ".join(f"`{fn.name}()` ([{fn.file_path}:{fn.start_line}-{fn.end_line}])" for fn in funcs))
 
+            # Clear Step-by-Step Setup & Usage Instructions
+            lines.append("\n### Step-by-Step: How to Understand & Run This Project")
+            if entry_candidates:
+                lines.append(f"- **Step 1 (Read Entry File):** Open [{entry_candidates[0]}:1-50] to see how the application boots up.")
+            else:
+                first_code = meaningful_files[0].path if meaningful_files else "README.md"
+                lines.append(f"- **Step 1 (Explore Core File):** Start by reading [{first_code}:1-50].")
             if run_scripts:
-                lines.append("\n### How to Run / Usage Commands")
-                for cmd in run_scripts:
-                    lines.append(f"- {cmd}")
+                lines.append(f"- **Step 2 (Run Commands):** Execute {' or '.join(run_scripts)}.")
+            elif any(Path(pf.path).name == "requirements.txt" for pf in files_list):
+                lines.append("- **Step 2 (Install & Run):** Install dependencies with `pip install -r requirements.txt` and run the entry Python file.")
+            else:
+                lines.append("- **Step 2 (Inspect Dependencies):** Open the **Graph** tab to trace how folders and files import each other.")
 
             if findings_list:
-                lines.append(f"\n- **Code Health:** {len(findings_list)} static analysis finding(s) detected — check the **Findings** tab or ask *\"What bugs or security issues exist?\"*.")
+                crit_high = sum(1 for f in findings_list if str(f.severity).lower() in ("critical", "high"))
+                lines.append(
+                    f"- **Step 3 (Review Health):** **{len(findings_list)} total finding(s)** detected ({crit_high} Critical/High). Open **Findings** or ask *\"What bugs or security issues exist?\"*."
+                )
 
             return "\n".join(lines)
 
