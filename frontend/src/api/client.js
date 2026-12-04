@@ -48,6 +48,16 @@ export const api = {
     });
   },
 
+  cloneGitHubProject: (repoUrl, branch = null) =>
+    request('/projects/clone-github', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        repo_url: repoUrl,
+        branch: branch || null,
+      }),
+    }),
+
   deleteProject: (projectId) =>
     request(`/projects/${projectId}`, {
       method: 'DELETE',

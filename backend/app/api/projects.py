@@ -4,7 +4,9 @@ repository scanning, project metadata, and file listings.
 """
 
 import json
+import re
 import shutil
+import subprocess
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -200,6 +202,118 @@ async def upload_project(
         languages=scan_summary.languages,
         target_directory=str(target_dir),
         message="Repository uploaded, extracted, and scanned successfully.",
+    )
+
+
+class GitHubCloneRequest(BaseModel):
+    """Request payload for cloning a public GitHub repository."""
+    repo_url: str = Field(..., description="Public GitHub repository URL, e.g. https://github.com/user/repo")
+    branch: Optional[str] = Field(None, description="Optional branch name to clone")
+
+
+_GITHUB_URL_RE = re.compile(
+    r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
+)
+
+
+@router.post(
+    "/clone-github",
+    response_model=ProjectUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Clone a public GitHub repository and scan it",
+    description="Shallow-clones a public GitHub repository, scans all source files, and saves metadata to the database.",
+)
+async def clone_github_project(
+    payload: GitHubCloneRequest,
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
+) -> ProjectUploadResponse:
+    """Clone a public GitHub repository into workspace and register it as a project."""
+    raw_url = (payload.repo_url or "").strip()
+    match = _GITHUB_URL_RE.match(raw_url)
+    if not match:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please enter a valid public GitHub URL (e.g. https://github.com/owner/repo).",
+        )
+
+    owner, repo_name = match.group(1), match.group(2)
+    canonical_url = f"https://github.com/{owner}/{repo_name}.git"
+    branch = (payload.branch or "").strip() or None
+
+    project_id = uuid.uuid4().hex[:12]
+    target_dir = (settings.WORKSPACE_DIR / project_id).resolve()
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    cmd = ["git", "clone", "--depth", "1"]
+    if branch:
+        cmd.extend(["--branch", branch])
+    cmd.extend([canonical_url, str(target_dir)])
+
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=90,
+        )
+        if proc.returncode != 0:
+            shutil.rmtree(target_dir, ignore_errors=True)
+            err_msg = (proc.stderr or proc.stdout or "git clone failed").strip()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Failed to clone GitHub repository: {err_msg}",
+            )
+    except FileNotFoundError:
+        shutil.rmtree(target_dir, ignore_errors=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Git is not installed on the server.",
+        )
+    except subprocess.TimeoutExpired:
+        shutil.rmtree(target_dir, ignore_errors=True)
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="GitHub clone timed out (repository may be too large).",
+        )
+
+    # Remove .git metadata directory before scanning
+    git_dir = target_dir / ".git"
+    if git_dir.exists():
+        shutil.rmtree(git_dir, ignore_errors=True)
+
+    scan_summary: ScanSummary = scan_repository(target_dir, project_id)
+
+    crud.create_project(
+        db=db,
+        project_id=project_id,
+        name=repo_name,
+        path=str(target_dir),
+        total_files=scan_summary.total_files,
+        total_lines=scan_summary.total_lines,
+        total_size_bytes=scan_summary.total_size_bytes,
+    )
+
+    files_payload = [
+        {
+            "path": f.path,
+            "language": f.language,
+            "size_bytes": f.size_bytes,
+            "line_count": f.line_count,
+        }
+        for f in scan_summary.files
+    ]
+    crud.save_project_files(db=db, project_id=project_id, files_data=files_payload)
+
+    return ProjectUploadResponse(
+        project_id=project_id,
+        project_name=repo_name,
+        file_count=scan_summary.total_files,
+        total_lines=scan_summary.total_lines,
+        skipped_count=0,
+        languages=scan_summary.languages,
+        target_directory=str(target_dir),
+        message=f"Cloned {owner}/{repo_name} and scanned {scan_summary.total_files} files successfully.",
     )
 
 
