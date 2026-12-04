@@ -445,24 +445,30 @@ class RepositoryChatEngine:
             proj_name = project.name if project else "this repository"
             proj_dir = Path(project.path) if (project and project.path) else None
 
-            # Extract purpose/summary from README.md if present
+            # Extract purpose/summary from README.md at any nesting depth (skipping node_modules/.git)
             readme_summary = ""
             if proj_dir and proj_dir.exists():
-                for readme_name in ("README.md", "readme.md", "README.txt"):
-                    rp = proj_dir / readme_name
-                    if rp.exists() and rp.is_file():
-                        try:
-                            raw_md = rp.read_text(encoding="utf-8", errors="replace")
-                            paras = [
-                                p.strip()
-                                for p in raw_md.split("\n\n")
-                                if p.strip() and not p.strip().startswith(("#", "![", "[![", "---", "```"))
-                            ]
-                            if paras:
-                                readme_summary = " ".join(paras[:2])[:420].replace("\n", " ")
-                        except Exception:
-                            pass
-                        break
+                readme_candidates = [
+                    p for p in proj_dir.rglob("*")
+                    if p.is_file()
+                    and p.name.lower() in ("readme.md", "readme.txt")
+                    and not any(part in {"node_modules", ".git", ".venv", "venv"} for part in p.parts)
+                ]
+                readme_candidates.sort(key=lambda p: len(p.parts))
+                for rp in readme_candidates[:1]:
+                    try:
+                        raw_md = rp.read_text(encoding="utf-8", errors="replace")
+                        paras = [
+                            p.strip()
+                            for p in raw_md.split("\n\n")
+                            if p.strip()
+                            and not p.strip().startswith(("#", "![", "[![", "---", "```", "<"))
+                            and len(p.strip()) > 25
+                        ]
+                        if paras:
+                            readme_summary = " ".join(paras[:2])[:460].replace("\n", " ")
+                    except Exception:
+                        pass
 
             # Detect frameworks & stack from package.json / requirements.txt
             detected_stack: List[str] = []
@@ -515,12 +521,14 @@ class RepositoryChatEngine:
 
             lines = [f"### Architecture & Purpose: `{proj_name}`"]
             if readme_summary:
-                lines.append(f"- **Purpose & Usage:** {readme_summary}")
+                lines.append(f"- **What This Repo Does:** {readme_summary}")
             else:
+                # Dynamically infer domain & usage from real file names and stack
+                key_names = [Path(pf.path).stem for pf in meaningful_files if Path(pf.path).suffix in (".py", ".js", ".jsx", ".ts", ".tsx")][:6]
+                stack_part = f" built with **{', '.join(detected_stack)}**" if detected_stack else ""
+                files_part = f" featuring modules like {', '.join(f'`{n}`' for n in key_names)}" if key_names else ""
                 lines.append(
-                    f"- **Purpose & Usage:** A {project.total_files if project else len(files_list)}-file "
-                    f"software project ({project.total_lines if project else 0} lines) organized across "
-                    f"{len(folder_groups)} module folder(s)."
+                    f"- **What This Repo Does:** `{proj_name}` is a {project.total_files if project else len(files_list)}-file application{stack_part}{files_part}."
                 )
 
             if detected_stack:
