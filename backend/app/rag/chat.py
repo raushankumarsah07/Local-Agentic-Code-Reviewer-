@@ -436,31 +436,135 @@ class RepositoryChatEngine:
             return "\n".join(lines)
 
         # 2. Overview / Architecture / Summary / Entry points / Files intent
-        overview_keywords = ("overview", "summary", "summarize", "what does", "about this", "architecture", "structure", "entry point", "main file", "list files", "tech stack", "language")
+        overview_keywords = (
+            "overview", "summary", "summarize", "what does", "about this", "architecture",
+            "structure", "entry point", "main file", "list files", "tech stack", "language",
+            "usage", "purpose", "why", "how to use", "how to run",
+        )
         if any(k in query_lower for k in overview_keywords) and (project or files_list or all_chunks):
             proj_name = project.name if project else "this repository"
-            lines = [f"### Repository Overview: `{proj_name}`"]
-            if project:
-                lines.append(f"- **Files:** {project.total_files} files • **Lines:** {project.total_lines} lines")
+            proj_dir = Path(project.path) if (project and project.path) else None
+
+            # Extract purpose/summary from README.md if present
+            readme_summary = ""
+            if proj_dir and proj_dir.exists():
+                for readme_name in ("README.md", "readme.md", "README.txt"):
+                    rp = proj_dir / readme_name
+                    if rp.exists() and rp.is_file():
+                        try:
+                            raw_md = rp.read_text(encoding="utf-8", errors="replace")
+                            paras = [
+                                p.strip()
+                                for p in raw_md.split("\n\n")
+                                if p.strip() and not p.strip().startswith(("#", "![", "[![", "---", "```"))
+                            ]
+                            if paras:
+                                readme_summary = " ".join(paras[:2])[:420].replace("\n", " ")
+                        except Exception:
+                            pass
+                        break
+
+            # Detect frameworks & stack from package.json / requirements.txt
+            detected_stack: List[str] = []
+            run_scripts: List[str] = []
+            if proj_dir and proj_dir.exists():
+                import json as _json
+                for pkg_path in list(proj_dir.rglob("package.json"))[:3]:
+                    if any(part in {"node_modules", ".git"} for part in pkg_path.parts):
+                        continue
+                    try:
+                        pkg = _json.loads(pkg_path.read_text(encoding="utf-8", errors="replace"))
+                        deps = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}
+                        for lib, label in [
+                            ("react", "React"), ("vite", "Vite"), ("next", "Next.js"),
+                            ("express", "Express"), ("mongoose", "MongoDB/Mongoose"),
+                            ("tailwindcss", "Tailwind CSS"), ("framer-motion", "Framer Motion"),
+                            ("@xyflow/react", "React Flow"), ("axios", "Axios"),
+                        ]:
+                            if lib in deps and label not in detected_stack:
+                                detected_stack.append(label)
+                        for s_name, s_cmd in (pkg.get("scripts") or {}).items():
+                            if s_name in ("dev", "start", "build") and len(run_scripts) < 3:
+                                rel_pkg = pkg_path.parent.relative_to(proj_dir).as_posix()
+                                prefix = f"cd {rel_pkg} && " if rel_pkg != "." else ""
+                                run_scripts.append(f"`{prefix}npm run {s_name}` ({s_cmd})")
+                    except Exception:
+                        pass
+                for req_path in list(proj_dir.rglob("requirements.txt"))[:2]:
+                    try:
+                        req_txt = req_path.read_text(encoding="utf-8", errors="replace").lower()
+                        for lib, label in [
+                            ("fastapi", "FastAPI"), ("flask", "Flask"), ("django", "Django"),
+                            ("sqlalchemy", "SQLAlchemy"), ("langgraph", "LangGraph"), ("chromadb", "ChromaDB"),
+                        ]:
+                            if lib in req_txt and label not in detected_stack:
+                                detected_stack.append(label)
+                    except Exception:
+                        pass
+
+            # Filter out lockfiles & dotfiles for cleaner key files + group by top folder
+            meaningful_files = [
+                pf for pf in files_list
+                if not pf.path.endswith(("package-lock.json", "yarn.lock", "pnpm-lock.yaml"))
+                and not Path(pf.path).name.startswith(".")
+            ]
+            folder_groups: Dict[str, List[str]] = {}
+            for pf in meaningful_files:
+                top = pf.path.split("/")[0] if "/" in pf.path else "(root)"
+                folder_groups.setdefault(top, []).append(pf.path)
+
+            lines = [f"### Architecture & Purpose: `{proj_name}`"]
+            if readme_summary:
+                lines.append(f"- **Purpose & Usage:** {readme_summary}")
+            else:
+                lines.append(
+                    f"- **Purpose & Usage:** A {project.total_files if project else len(files_list)}-file "
+                    f"software project ({project.total_lines if project else 0} lines) organized across "
+                    f"{len(folder_groups)} module folder(s)."
+                )
+
+            if detected_stack:
+                lines.append(f"- **Tech Stack:** {', '.join(detected_stack)}")
+
             if files_list:
                 langs = {}
                 for pf in files_list:
                     langs[pf.language] = langs.get(pf.language, 0) + 1
-                lang_str = ", ".join(f"{k} ({v})" for k, v in sorted(langs.items(), key=lambda x: -x[1]))
-                lines.append(f"- **Languages:** {lang_str}")
-                top_files = [f"[{pf.path}:1-{max(1, pf.line_count)}]" for pf in files_list[:6]]
-                lines.append(f"- **Key Files:** {', '.join(top_files)}")
+                lang_str = ", ".join(f"{k} ({v})" for k, v in sorted(langs.items(), key=lambda x: -x[1])[:6])
+                lines.append(f"- **Languages & Scale:** {lang_str} • **{project.total_files if project else len(files_list)} files** ({project.total_lines if project else 0} lines)")
+
+            lines.append("\n### Module Structure & Responsibilities")
+            for folder, paths in list(folder_groups.items())[:6]:
+                role_hint = ""
+                fl = folder.lower()
+                if fl in ("client", "frontend", "web", "ui"):
+                    role_hint = " — Frontend UI & client components"
+                elif fl in ("server", "backend", "api"):
+                    role_hint = " — Backend API, routes & business logic"
+                elif fl in ("docs", "doc"):
+                    role_hint = " — Documentation"
+                elif fl in ("tests", "test"):
+                    role_hint = " — Automated test suite"
+                sample_links = ", ".join(f"[{p}:1-40]" for p in paths[:3])
+                lines.append(f"- **`{folder}/`** ({len(paths)} files{role_hint}): {sample_links}")
+
             if entities_list:
+                lines.append("\n### Core Code Entities")
                 classes = [e for e in entities_list if e.entity_type == "class"][:5]
                 funcs = [e for e in entities_list if e.entity_type == "function"][:6]
                 if classes:
                     lines.append("- **Classes:** " + ", ".join(f"`{c.name}` ([{c.file_path}:{c.start_line}-{c.end_line}])" for c in classes))
                 if funcs:
                     lines.append("- **Functions:** " + ", ".join(f"`{fn.name}()` ([{fn.file_path}:{fn.start_line}-{fn.end_line}])" for fn in funcs))
+
+            if run_scripts:
+                lines.append("\n### How to Run / Usage Commands")
+                for cmd in run_scripts:
+                    lines.append(f"- {cmd}")
+
             if findings_list:
-                lines.append(f"- **Detected Issues:** {len(findings_list)} findings across the codebase")
-            if retrieval_res.graph_context_summary:
-                lines.append(f"\n**Dependency Context:** {retrieval_res.graph_context_summary}")
+                lines.append(f"\n- **Code Health:** {len(findings_list)} static analysis finding(s) detected — check the **Findings** tab or ask *\"What bugs or security issues exist?\"*.")
+
             return "\n".join(lines)
 
         if not all_chunks:

@@ -146,9 +146,15 @@ function FormattedAnswer({ content, onOpenSourceViewer }) {
             {lines.map((line, lIdx) => {
               if (line.startsWith('### ')) {
                 return (
-                  <h4 key={lIdx} className="text-sm font-bold text-[var(--text-primary)] pt-1">
-                    {renderInlineTokens(line.slice(4), onOpenSourceViewer)}
-                  </h4>
+                  <div
+                    key={lIdx}
+                    className="flex items-center gap-2 pt-2 pb-1 border-b border-[var(--border-subtle)]"
+                  >
+                    <span className="h-4 w-1 rounded-full bg-[var(--accent-primary)] shrink-0" />
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                      {renderInlineTokens(line.slice(4), onOpenSourceViewer)}
+                    </h4>
+                  </div>
                 );
               }
               if (line.startsWith('- ')) {
