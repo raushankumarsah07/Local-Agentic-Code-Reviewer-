@@ -349,6 +349,8 @@ class RepositoryChatEngine:
                 clean_answer = self._synthesize_grounded_fallback(
                     query=message,
                     retrieval_res=retrieval_res,
+                    project_id=project_id,
+                    db=db,
                 )
                 tokens_used = max(10, len(clean_answer) // 4)
 
@@ -389,32 +391,78 @@ class RepositoryChatEngine:
         self,
         query: str,
         retrieval_res: RetrievalResult,
+        project_id: Optional[str] = None,
+        db: Optional[Session] = None,
     ) -> str:
         """
-        Synthesize a grounded answer with [file:line-range] citations directly
-        from the retrieved chunks when the local LLM server is offline.
-        Strictly enforces the 'not enough information' rule if the query
-        has no matching relevance or content.
+        Synthesize a rich, grounded answer with [file:line-range] citations and code
+        snippets directly from repository DB metadata, AST entities, findings, and
+        retrieved chunks when the local LLM server is offline.
         """
         query_lower = query.lower()
         all_chunks = retrieval_res.all_chunks
+
+        # Gather repository metadata from DB when available
+        project = crud.get_project(db, project_id) if (db and project_id) else None
+        files_list = crud.get_project_files(db, project_id, limit=50)[0] if (db and project_id) else []
+        entities_list = crud.get_project_entities(db, project_id) if (db and project_id) else []
+        findings_list = crud.get_findings(db, project_id, limit=25)[0] if (db and project_id) else []
+
+        # 1. Findings / Security / Bugs / Errors / Quality intent
+        security_keywords = ("bug", "error", "issue", "finding", "security", "vulnerab", "complex", "dead code", "warning", "problem", "secret")
+        if any(k in query_lower for k in security_keywords) and findings_list:
+            lines = [f"Found **{len(findings_list)} static analysis finding(s)** in **{project.name if project else 'this repository'}**:\n"]
+            for f in findings_list[:6]:
+                sev = str(f.severity or "info").upper()
+                loc = f"[{f.file_path}:{f.start_line}-{f.end_line or f.start_line}]"
+                lines.append(f"- **[{sev}] {f.title}** ({f.type}) at {loc}")
+            if len(findings_list) > 6:
+                lines.append(f"\n*...and {len(findings_list) - 6} more findings in the Findings tab.*")
+            return "\n".join(lines)
+
+        # 2. Overview / Architecture / Summary / Entry points / Files intent
+        overview_keywords = ("overview", "summary", "summarize", "what does", "about this", "architecture", "structure", "entry point", "main file", "list files", "tech stack", "language")
+        if any(k in query_lower for k in overview_keywords) and (project or files_list or all_chunks):
+            proj_name = project.name if project else "this repository"
+            lines = [f"### Repository Overview: `{proj_name}`"]
+            if project:
+                lines.append(f"- **Files:** {project.total_files} files • **Lines:** {project.total_lines} lines")
+            if files_list:
+                langs = {}
+                for pf in files_list:
+                    langs[pf.language] = langs.get(pf.language, 0) + 1
+                lang_str = ", ".join(f"{k} ({v})" for k, v in sorted(langs.items(), key=lambda x: -x[1]))
+                lines.append(f"- **Languages:** {lang_str}")
+                top_files = [f"[{pf.path}:1-{max(1, pf.line_count)}]" for pf in files_list[:6]]
+                lines.append(f"- **Key Files:** {', '.join(top_files)}")
+            if entities_list:
+                classes = [e for e in entities_list if e.entity_type == "class"][:5]
+                funcs = [e for e in entities_list if e.entity_type == "function"][:6]
+                if classes:
+                    lines.append("- **Classes:** " + ", ".join(f"`{c.name}` ([{c.file_path}:{c.start_line}-{c.end_line}])" for c in classes))
+                if funcs:
+                    lines.append("- **Functions:** " + ", ".join(f"`{fn.name}()` ([{fn.file_path}:{fn.start_line}-{fn.end_line}])" for fn in funcs))
+            if findings_list:
+                lines.append(f"- **Detected Issues:** {len(findings_list)} findings across the codebase")
+            if retrieval_res.graph_context_summary:
+                lines.append(f"\n**Dependency Context:** {retrieval_res.graph_context_summary}")
+            return "\n".join(lines)
+
         if not all_chunks:
             return "Not enough information in the repository to answer this question."
 
-
-        # Extract meaningful search terms from query
+        # 3. Extract meaningful search terms from query
         ignored = {
             "where", "what", "which", "how", "does", "implemented", "handled", "code",
-            "this", "project", "repo", "is", "are", "in", "the", "for", "with", "any",
+            "this", "project", "repo", "repository", "is", "are", "in", "the", "for", "with", "any",
             "can", "you", "tell", "me", "about", "show", "find", "explain", "logic",
             "configured", "configuring", "configuration", "settings", "setup",
-            "defined", "used", "located", "work", "function", "file",
+            "defined", "used", "located", "work", "works", "function", "file", "give", "some",
         }
         query_idents = [
             t for t in re.findall(r"\b[A-Za-z0-9_]{3,}\b", query_lower)
             if t not in ignored
         ]
-
 
         # Score chunks based on presence of query tokens
         matching_chunks = []
@@ -423,10 +471,8 @@ class RepositoryChatEngine:
             c_text = f"{c.content.lower()} {c.file_path.lower()} {(c.symbol_name or '').lower()}"
             sym = (c.symbol_name or "").lower().split(".")[-1]
             for ident in query_idents:
-                # 1. Exact word boundary match in snippet, symbol, or file path
                 if re.search(rf"\b{re.escape(ident)}\b", c_text):
                     score += 5
-                # 2. Precise symbol name or prefix match (e.g. sym 'add' matches query 'addition')
                 elif sym:
                     if sym == ident:
                         score += 5
@@ -437,26 +483,48 @@ class RepositoryChatEngine:
             if score > 0:
                 matching_chunks.append((score, c))
 
-
-
         # If user asked about a specific concept with zero matches anywhere in the repository
         if query_idents and (not matching_chunks or max(s for s, _ in matching_chunks) == 0):
-            return "Not enough information in the repository to answer this question. The codebase contains no matching modules, functions, or documentation for this topic."
+            available_hint = ""
+            if files_list:
+                sample_paths = ", ".join(f"`{pf.path}`" for pf in files_list[:5])
+                available_hint = f"\n\n**Available files you can ask about:** {sample_paths}"
+            return (
+                "Not enough information in the repository to answer this question. "
+                "The codebase contains no matching modules, functions, or documentation for this topic."
+                f"{available_hint}"
+            )
 
-        # Pick the best matching chunk
-        matching_chunks.sort(key=lambda x: (x[0], x[1].boosted_score), reverse=True)
-        best_chunk = matching_chunks[0][1]
+        # Pick top matching chunks (or top retrieved chunk if query was broad)
+        if matching_chunks:
+            matching_chunks.sort(key=lambda x: (x[0], x[1].boosted_score), reverse=True)
+            best_chunk = matching_chunks[0][1]
+            secondary = [c for _, c in matching_chunks[1:3]]
+        else:
+            best_chunk = all_chunks[0]
+            secondary = all_chunks[1:3]
 
         symbol_desc = f"`{best_chunk.symbol_name}`" if best_chunk.symbol_name else "this module"
-        lines: List[str] = [
-            f"Based on the repository analysis, this is implemented in [{best_chunk.file_path}:{best_chunk.start_line}-{best_chunk.end_line}].",
-            f"\n- **Component**: {symbol_desc} ({best_chunk.entity_type})",
-            f"- **Location**: `{best_chunk.file_path}` lines {best_chunk.start_line} to {best_chunk.end_line}",
+        lines = [
+            f"Here is what I found in [{best_chunk.file_path}:{best_chunk.start_line}-{best_chunk.end_line}]:",
+            f"\n- **Component:** {symbol_desc} (`{best_chunk.entity_type}`)",
+            f"- **Location:** `{best_chunk.file_path}` (lines {best_chunk.start_line}–{best_chunk.end_line})",
         ]
 
         if best_chunk.content:
-            first_line = best_chunk.content.strip().splitlines()[0][:80]
-            lines.append(f"- **Definition**: `{first_line}`")
+            snippet_lines = best_chunk.content.strip().splitlines()[:18]
+            lang = (best_chunk.language or "python").lower()
+            if lang in ("javascript (jsx)", "jsx"):
+                lang = "jsx"
+            elif lang == "javascript":
+                lang = "javascript"
+            lines.append(f"\n```{lang}\n" + "\n".join(snippet_lines) + "\n```")
+
+        if secondary:
+            lines.append("\n**Other Relevant Matches:**")
+            for sec in secondary:
+                sym = f" (`{sec.symbol_name}`)" if sec.symbol_name else ""
+                lines.append(f"- [{sec.file_path}:{sec.start_line}-{sec.end_line}]{sym}")
 
         # Related neighbors from call graph
         neighbors = [c for c in all_chunks if c.chunk_id != best_chunk.chunk_id and c.is_expanded]

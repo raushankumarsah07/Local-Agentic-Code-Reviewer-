@@ -1,23 +1,174 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
-  MessageSquare,
   Send,
-  Loader2,
   Trash2,
   FileCode,
-  ExternalLink,
   ChevronDown,
   ChevronUp,
   Sparkles,
-  Info,
-  HelpCircle,
   AlertTriangle,
-  GitBranch,
   Network,
-  CornerDownLeft,
-  CheckCircle2,
+  Copy,
+  Check,
+  Bot,
+  User,
+  Code2,
+  ShieldAlert,
+  Layers,
+  Terminal,
 } from 'lucide-react';
 import { api } from '../api/client';
+
+const QUICK_PROMPTS = [
+  { label: 'Summarize architecture', icon: Layers },
+  { label: 'What bugs or security issues exist?', icon: ShieldAlert },
+  { label: 'List key files and languages', icon: FileCode },
+  { label: 'Explain main functions & classes', icon: Code2 },
+];
+
+/**
+ * Code block card with language badge and 1-click Copy button.
+ */
+function CodeSnippetBlock({ language, code }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    try {
+      navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Ignore clipboard errors
+    }
+  };
+
+  return (
+    <div className="my-2.5 rounded-xl overflow-hidden border border-[var(--border-default)] bg-[var(--bg-canvas)] shadow-sm">
+      <div className="px-3 py-1.5 bg-[var(--bg-surface-2)] border-b border-[var(--border-subtle)] flex items-center justify-between text-[11px]">
+        <span className="font-mono font-semibold text-[var(--accent-hover)] flex items-center gap-1.5">
+          <Terminal className="h-3 w-3" />
+          {language || 'code'}
+        </span>
+        <button
+          type="button"
+          onClick={handleCopy}
+          aria-label="Copy code snippet"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-[var(--bg-surface-3)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+        >
+          {copied ? (
+            <>
+              <Check className="h-3 w-3 text-emerald-400" />
+              <span className="text-emerald-400">Copied</span>
+            </>
+          ) : (
+            <>
+              <Copy className="h-3 w-3" />
+              <span>Copy</span>
+            </>
+          )}
+        </button>
+      </div>
+      <pre className="p-3 text-xs font-mono text-[var(--text-secondary)] overflow-x-auto leading-relaxed">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
+/**
+ * Render inline markdown (**bold**, `code`, and clickable [file:start-end] citations).
+ */
+function renderInlineTokens(text, onOpenSourceViewer) {
+  const pattern = /(\[[^\]\s]+:\d+(?:-\d+)?\]|\*\*[^*]+\*\*|`[^`]+`)/g;
+  const parts = text.split(pattern);
+
+  return parts.map((part, idx) => {
+    const citMatch = part.match(/^\[([^\]\s]+):(\d+)(?:-(\d+))?\]$/);
+    if (citMatch) {
+      const filePath = citMatch[1];
+      const start = parseInt(citMatch[2], 10);
+      const end = citMatch[3] ? parseInt(citMatch[3], 10) : start;
+      return (
+        <button
+          key={idx}
+          type="button"
+          onClick={() => onOpenSourceViewer && onOpenSourceViewer(filePath, { start, end })}
+          className="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-md bg-[var(--accent-soft)] hover:bg-[var(--accent-primary)] text-[var(--accent-hover)] hover:text-white border border-[var(--accent-border)] font-mono text-[11px] font-medium transition-colors"
+          title={`Open ${filePath} lines ${start}-${end}`}
+        >
+          <FileCode className="h-3 w-3" />
+          <span>{filePath}:{start}{end !== start ? `-${end}` : ''}</span>
+        </button>
+      );
+    }
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return (
+        <strong key={idx} className="font-semibold text-[var(--text-primary)]">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return (
+        <code
+          key={idx}
+          className="px-1.5 py-0.5 rounded bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] font-mono text-[11px] text-[var(--accent-hover)]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
+/**
+ * Render assistant markdown message with fenced code blocks, headings, and lists.
+ */
+function FormattedAnswer({ content, onOpenSourceViewer }) {
+  const blocks = content.split(/(```[\s\S]*?```)/g);
+
+  return (
+    <div className="space-y-2 text-sm text-[var(--text-secondary)] leading-relaxed">
+      {blocks.map((block, bIdx) => {
+        if (block.startsWith('```') && block.endsWith('```')) {
+          const inner = block.slice(3, -3);
+          const firstNewline = inner.indexOf('\n');
+          const lang = firstNewline !== -1 ? inner.slice(0, firstNewline).trim() : 'code';
+          const code = firstNewline !== -1 ? inner.slice(firstNewline + 1) : inner;
+          return <CodeSnippetBlock key={bIdx} language={lang} code={code.trimEnd()} />;
+        }
+
+        const lines = block.split('\n').filter((l) => l.trim() !== '');
+        return (
+          <div key={bIdx} className="space-y-1.5">
+            {lines.map((line, lIdx) => {
+              if (line.startsWith('### ')) {
+                return (
+                  <h4 key={lIdx} className="text-sm font-bold text-[var(--text-primary)] pt-1">
+                    {renderInlineTokens(line.slice(4), onOpenSourceViewer)}
+                  </h4>
+                );
+              }
+              if (line.startsWith('- ')) {
+                return (
+                  <div key={lIdx} className="flex items-start gap-2 pl-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-hover)] mt-2 shrink-0" />
+                    <div className="flex-1">
+                      {renderInlineTokens(line.slice(2), onOpenSourceViewer)}
+                    </div>
+                  </div>
+                );
+              }
+              return <p key={lIdx}>{renderInlineTokens(line, onOpenSourceViewer)}</p>;
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function ChatRepository({ projectId, onOpenSourceViewer }) {
   const [messages, setMessages] = useState([
@@ -25,7 +176,7 @@ export default function ChatRepository({ projectId, onOpenSourceViewer }) {
       id: 'welcome',
       role: 'assistant',
       content:
-        'Hello! I am your offline code architecture assistant. Ask me questions about functions, dependencies, architecture, or security in this repository. All my answers are grounded in indexed code chunks and call graphs, and I will strictly cite file sources as `[file:line-range]`.',
+        'Hi! I am your **Repository AI Assistant**. Ask me anything about this codebase — its architecture, files, security findings, functions, or specific code snippets — and I will answer with clickable `[file:line]` citations.',
       citations: [],
       retrievedChunks: [],
       graphSummary: '',
@@ -43,12 +194,8 @@ export default function ChatRepository({ projectId, onOpenSourceViewer }) {
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
   useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
   const toggleContextDrawer = (msgId) => {
@@ -65,9 +212,8 @@ export default function ChatRepository({ projectId, onOpenSourceViewer }) {
     setError(null);
     setInputMessage('');
 
-    const userTurnId = `user-${Date.now()}`;
     const userMsg = {
-      id: userTurnId,
+      id: `user-${Date.now()}`,
       role: 'user',
       content: query,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -78,7 +224,6 @@ export default function ChatRepository({ projectId, onOpenSourceViewer }) {
     setLoading(true);
 
     try {
-      // Build lightweight prior conversation history for backend context
       const chatHistoryPayload = updatedHistory
         .filter((m) => m.id !== 'welcome')
         .slice(-6)
@@ -94,23 +239,23 @@ export default function ChatRepository({ projectId, onOpenSourceViewer }) {
         enableGraphExpansion,
       });
 
-      const assistantTurnId = `assistant-${Date.now()}`;
-      const assistantMsg = {
-        id: assistantTurnId,
-        role: 'assistant',
-        content: res.answer,
-        citations: res.citations || [],
-        retrievedChunks: res.retrieved_chunks || [],
-        graphSummary: res.graph_context_summary || '',
-        hasSufficientContext: res.has_sufficient_context,
-        latencyMs: res.latency_ms,
-        tokensUsed: res.tokens_used,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-
-      setMessages((prev) => [...prev, assistantMsg]);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `assistant-${Date.now()}`,
+          role: 'assistant',
+          content: res.answer,
+          citations: res.citations || [],
+          retrievedChunks: res.retrieved_chunks || [],
+          graphSummary: res.graph_context_summary || '',
+          hasSufficientContext: res.has_sufficient_context,
+          latencyMs: res.latency_ms,
+          tokensUsed: res.tokens_used,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
     } catch (err) {
-      setError(err.message || 'Failed to get answer from local model.');
+      setError(err.message || 'Failed to get answer from repository assistant.');
     } finally {
       setLoading(false);
       setTimeout(() => inputRef.current?.focus(), 50);
@@ -129,71 +274,59 @@ export default function ChatRepository({ projectId, onOpenSourceViewer }) {
       {
         id: 'welcome-reset',
         role: 'assistant',
-        content:
-          'Chat history cleared. What else would you like to explore in this repository?',
+        content: 'Conversation cleared. Ask anything about this repository!',
         citations: [],
         retrievedChunks: [],
+        hasSufficientContext: true,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       },
     ]);
     setError(null);
   };
 
-  const sampleQuestions = [
-    'Where is login handled?',
-    'What are the main entry points of the repository?',
-    'How does the calculation engine work?',
-    'Are there any hardcoded secrets or insecure functions?',
-    'How is cryptocurrency mining configured in this project?',
-  ];
-
   return (
-    <div className="flex flex-col h-full bg-slate-950 text-slate-100 overflow-hidden">
-      {/* Top Controls Bar */}
-      <div className="px-6 py-3 bg-slate-900/60 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3 shrink-0 backdrop-blur z-10">
-        <div className="flex items-center space-x-3">
-          <div className="p-2 rounded-xl bg-brand-500/10 border border-brand-500/20 text-brand-400">
-            <MessageSquare className="h-4 w-4" />
+    <div className="flex flex-col h-full bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-hidden">
+      {/* Header Bar */}
+      <div className="px-5 py-3.5 bg-[var(--bg-surface-1)] border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 text-white flex items-center justify-center shadow-md">
+            <Bot className="h-4.5 w-4.5" />
           </div>
           <div>
-            <div className="flex items-center space-x-2">
-              <h3 className="text-sm font-semibold text-white tracking-tight">
-                Repository Architecture & Code Q&A
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                Repository AI Assistant
               </h3>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono">
-                RAG Active
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                RAG + AST + Graph
               </span>
             </div>
-            <p className="text-[11px] text-slate-400">
-              Grounded answers strictly cited from AST chunks, call graphs & imported modules
+            <p className="text-xs text-[var(--text-muted)]">
+              Ask about architecture, files, security issues, or code snippets
             </p>
           </div>
         </div>
 
-        <div className="flex items-center space-x-3">
-          {/* Call-Graph Expansion Toggle */}
+        <div className="flex items-center gap-2">
           <button
-            onClick={() => setEnableGraphExpansion(!enableGraphExpansion)}
-            className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
+            type="button"
+            onClick={() => setEnableGraphExpansion((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors ${
               enableGraphExpansion
-                ? 'bg-brand-500/10 text-brand-300 border-brand-500/30'
-                : 'bg-slate-800/60 text-slate-400 border-slate-700 hover:text-slate-200'
+                ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-hover)]'
+                : 'bg-[var(--bg-surface-2)] border-[var(--border-subtle)] text-[var(--text-muted)]'
             }`}
-            title="When active, pulls callers, callees, and importing modules from the architectural graph"
+            title="Expand retrieval using dependency call-graph neighbors"
           >
             <Network className="h-3.5 w-3.5" />
             <span>Graph Expansion</span>
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                enableGraphExpansion ? 'bg-brand-400 animate-pulse' : 'bg-slate-500'
-              }`}
-            />
           </button>
 
           <button
+            type="button"
             onClick={handleClearChat}
-            className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-slate-800/60 hover:bg-slate-800 text-slate-400 hover:text-slate-200 text-xs transition border border-slate-700/60"
-            title="Clear chat messages"
+            aria-label="Clear chat history"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-surface-2)] hover:bg-[var(--bg-surface-3)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)] transition-colors"
           >
             <Trash2 className="h-3.5 w-3.5" />
             <span>Clear</span>
@@ -201,234 +334,197 @@ export default function ChatRepository({ projectId, onOpenSourceViewer }) {
         </div>
       </div>
 
-      {/* Messages Thread */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`flex flex-col ${
-              msg.role === 'user' ? 'items-end' : 'items-start'
-            } animate-fadeIn`}
-          >
-            <div className="flex items-center space-x-2 mb-1 px-1">
-              <span className="text-[11px] font-semibold text-slate-400">
-                {msg.role === 'user' ? 'You' : 'Repository Agent'}
-              </span>
-              <span className="text-[10px] text-slate-500">{msg.timestamp}</span>
-              {msg.latencyMs && (
-                <span className="text-[10px] text-slate-500 font-mono">
-                  • {msg.latencyMs}ms ({msg.tokensUsed} tokens)
-                </span>
-              )}
-            </div>
+      {/* Messages Feed */}
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-5">
+        <AnimatePresence initial={false}>
+          {messages.map((msg) => {
+            const isUser = msg.role === 'user';
+            const isExpanded = Boolean(expandedContexts[msg.id]);
 
-            {/* Bubble */}
-            <div
-              className={`max-w-3xl rounded-2xl p-4 sm:p-5 text-sm leading-relaxed shadow-lg ${
-                msg.role === 'user'
-                  ? 'bg-brand-600 text-white rounded-tr-sm shadow-brand-500/10 font-normal'
-                  : 'bg-slate-900 border border-slate-800 text-slate-200 rounded-tl-sm shadow-black/30'
-              }`}
-            >
-              {/* Message text with pre-line whitespace */}
-              <div className="whitespace-pre-wrap font-sans text-[13px] sm:text-sm">
-                {msg.content}
-              </div>
-
-              {/* Insufficient context banner */}
-              {msg.role === 'assistant' && msg.hasSufficientContext === false && (
-                <div className="mt-3 p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/30 flex items-center space-x-2 text-xs text-amber-300">
-                  <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
-                  <span>
-                    The repository does not contain enough information to answer this query.
-                  </span>
-                </div>
-              )}
-
-              {/* Cited Sources Cards (Phase 9d requirement) */}
-              {msg.role === 'assistant' && msg.citations && msg.citations.length > 0 && (
-                <div className="mt-4 pt-3 border-t border-slate-800/80">
-                  <div className="flex items-center space-x-1.5 mb-2">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                    <span className="text-xs font-semibold text-slate-300 tracking-wide uppercase">
-                      Cited Sources ({msg.citations.length})
-                    </span>
+            return (
+              <motion.div
+                key={msg.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.18 }}
+                className={`flex items-start gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
+              >
+                {!isUser && (
+                  <div className="h-8 w-8 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent-hover)] flex items-center justify-center shrink-0 mt-1">
+                    <Bot className="h-4 w-4" />
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {msg.citations.map((cite, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() =>
-                          onOpenSourceViewer &&
-                          onOpenSourceViewer(cite.file_path, {
-                            start: cite.start_line,
-                            end: cite.end_line,
-                          })
-                        }
-                        className="group inline-flex items-center space-x-2 px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800 hover:border-brand-500/50 hover:bg-slate-800 text-xs text-slate-300 hover:text-white transition shadow-sm"
-                        title={`Click to view ${cite.file_path} at lines ${cite.start_line}-${cite.end_line}`}
-                      >
-                        <FileCode className="h-3.5 w-3.5 text-brand-400 group-hover:scale-110 transition-transform" />
-                        <span className="font-mono text-[11px] text-brand-300 font-medium">
-                          {cite.label}
-                        </span>
-                        <ExternalLink className="h-3 w-3 text-slate-500 group-hover:text-brand-400 transition-colors" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
+                )}
 
-              {/* Collapsible Retrieved Context Drawer */}
-              {msg.role === 'assistant' && msg.retrievedChunks && msg.retrievedChunks.length > 0 && (
-                <div className="mt-3">
-                  <button
-                    onClick={() => toggleContextDrawer(msg.id)}
-                    className="inline-flex items-center space-x-1.5 text-xs text-slate-400 hover:text-brand-300 transition font-medium"
+                <div
+                  className={`max-w-3xl rounded-2xl px-4 py-3.5 shadow-sm ${
+                    isUser
+                      ? 'bg-[var(--accent-primary)] text-white rounded-tr-sm'
+                      : 'bg-[var(--bg-surface-1)] border border-[var(--border-default)] rounded-tl-sm'
+                  }`}
+                >
+                  {/* Meta Header */}
+                  <div
+                    className={`flex items-center gap-2 text-[10px] mb-1.5 ${
+                      isUser ? 'text-indigo-100/80 justify-end' : 'text-[var(--text-muted)]'
+                    }`}
                   >
-                    <span>
-                      {expandedContexts[msg.id] ? 'Hide' : 'Inspect'} Retrieved Evidence (
-                      {msg.retrievedChunks.length} chunks)
+                    <span className="font-semibold">
+                      {isUser ? 'You' : 'Repository Agent'}
                     </span>
-                    {expandedContexts[msg.id] ? (
-                      <ChevronUp className="h-3.5 w-3.5" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5" />
+                    <span>•</span>
+                    <span>{msg.timestamp}</span>
+                    {!isUser && msg.latencyMs !== undefined && (
+                      <>
+                        <span>•</span>
+                        <span className="font-mono">{msg.latencyMs}ms</span>
+                      </>
                     )}
-                  </button>
+                  </div>
 
-                  {expandedContexts[msg.id] && (
-                    <div className="mt-2.5 space-y-2 p-3 rounded-xl bg-slate-950/90 border border-slate-800/80 text-xs animate-fadeIn">
-                      {msg.graphSummary && (
-                        <div className="p-2 rounded-lg bg-brand-950/30 border border-brand-500/20 text-[11px] text-brand-200">
-                          <span className="font-semibold text-brand-400">Graph Relation:</span>{' '}
-                          {msg.graphSummary}
+                  {/* Content */}
+                  {isUser ? (
+                    <p className="text-sm leading-relaxed whitespace-pre-wrap">{msg.content}</p>
+                  ) : (
+                    <FormattedAnswer
+                      content={msg.content}
+                      onOpenSourceViewer={onOpenSourceViewer}
+                    />
+                  )}
+
+                  {/* Retrieved Chunks Evidence Toggle */}
+                  {!isUser && msg.retrievedChunks?.length > 0 && (
+                    <div className="mt-3 pt-2.5 border-t border-[var(--border-subtle)]">
+                      <button
+                        type="button"
+                        onClick={() => toggleContextDrawer(msg.id)}
+                        className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--accent-hover)] transition-colors"
+                      >
+                        {isExpanded ? (
+                          <ChevronUp className="h-3.5 w-3.5" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        )}
+                        <span>Inspect Retrieved Evidence ({msg.retrievedChunks.length} chunks)</span>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="mt-2.5 space-y-2">
+                          {msg.retrievedChunks.map((chunk, idx) => (
+                            <div
+                              key={chunk.chunk_id || idx}
+                              className="p-2.5 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2 mb-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onOpenSourceViewer &&
+                                    onOpenSourceViewer(chunk.file_path, {
+                                      start: chunk.start_line,
+                                      end: chunk.end_line,
+                                    })
+                                  }
+                                  className="font-mono text-[11px] text-[var(--accent-hover)] hover:underline truncate"
+                                >
+                                  {chunk.file_path}:{chunk.start_line}-{chunk.end_line}
+                                </button>
+                                <span className="text-[10px] font-mono text-[var(--text-muted)] shrink-0">
+                                  {chunk.entity_type}
+                                </span>
+                              </div>
+                              <pre className="text-[11px] font-mono text-[var(--text-muted)] overflow-x-auto max-h-28">
+                                {chunk.content}
+                              </pre>
+                            </div>
+                          ))}
                         </div>
                       )}
-                      <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                        {msg.retrievedChunks.map((chunk, cIdx) => (
-                          <div
-                            key={cIdx}
-                            className="p-2.5 rounded-lg bg-slate-900 border border-slate-800"
-                          >
-                            <div className="flex items-center justify-between text-[11px] mb-1">
-                              <span className="font-mono text-slate-300 font-semibold">
-                                {chunk.file_path}:{chunk.start_line}-{chunk.end_line}
-                              </span>
-                              <span
-                                className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${
-                                  chunk.is_expanded
-                                    ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                                }`}
-                              >
-                                {chunk.is_expanded
-                                  ? `expanded (${chunk.expansion_type || 'neighbor'})`
-                                  : 'primary cosine hit'}
-                              </span>
-                            </div>
-                            {chunk.expansion_reason && (
-                              <p className="text-[10px] text-slate-400 italic mb-1">
-                                {chunk.expansion_reason}
-                              </p>
-                            )}
-                            <pre className="text-[11px] font-mono text-slate-400 bg-slate-950 p-2 rounded overflow-x-auto max-h-24">
-                              {chunk.content}
-                            </pre>
-                          </div>
-                        ))}
-                      </div>
                     </div>
                   )}
                 </div>
-              )}
-            </div>
-          </div>
-        ))}
 
-        {/* Loading Indicator */}
+                {isUser && (
+                  <div className="h-8 w-8 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-default)] text-[var(--text-secondary)] flex items-center justify-center shrink-0 mt-1">
+                    <User className="h-4 w-4" />
+                  </div>
+                )}
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
+
+        {/* Streaming-style Typing Indicator */}
         {loading && (
-          <div className="flex items-start space-x-3 animate-fadeIn">
-            <div className="max-w-md rounded-2xl rounded-tl-sm p-4 bg-slate-900 border border-slate-800 text-slate-300 flex items-center space-x-3">
-              <Loader2 className="h-4 w-4 text-brand-400 animate-spin" />
-              <div className="text-xs">
-                <span className="font-medium text-white">Searching repository & graph...</span>
-                <p className="text-[11px] text-slate-400">
-                  Retrieving AST chunks, expanding call neighbors & generating grounded answer...
-                </p>
-              </div>
+          <div className="flex items-start gap-3">
+            <div className="h-8 w-8 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent-hover)] flex items-center justify-center shrink-0">
+              <Bot className="h-4 w-4" />
+            </div>
+            <div className="px-4 py-3 rounded-2xl rounded-tl-sm bg-[var(--bg-surface-1)] border border-[var(--border-default)] flex items-center gap-2 text-xs text-[var(--text-muted)]">
+              <span className="flex gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-hover)] animate-bounce" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-hover)] animate-bounce [animation-delay:150ms]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-hover)] animate-bounce [animation-delay:300ms]" />
+              </span>
+              <span>Analyzing codebase & graph context...</span>
             </div>
           </div>
         )}
 
-        {/* Error Alert */}
         {error && (
-          <div className="p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-rose-200 text-xs flex items-center justify-between animate-fadeIn">
-            <div className="flex items-center space-x-2">
-              <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
-              <span>{error}</span>
-            </div>
-            <button
-              onClick={() => handleSendMessage()}
-              className="px-2.5 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 text-[11px] font-medium transition"
-            >
-              Retry
-            </button>
+          <div className="max-w-2xl mx-auto p-3 rounded-xl bg-[var(--status-danger-bg)] border border-[var(--sev-critical-border)] flex items-center gap-2.5 text-xs text-[var(--sev-critical)]">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
           </div>
         )}
 
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Suggested Questions Chips (Helpful starters) */}
-      <div className="px-6 py-2 bg-slate-950 border-t border-slate-900 shrink-0 overflow-x-auto">
-        <div className="flex items-center space-x-2">
-          <span className="text-[11px] text-slate-500 font-medium whitespace-nowrap flex items-center">
-            <Sparkles className="h-3 w-3 text-brand-400 mr-1" /> Quick questions:
+      {/* Bottom Quick Chips & Input Composer */}
+      <div className="px-4 sm:px-6 py-3.5 bg-[var(--bg-surface-1)] border-t border-[var(--border-subtle)] space-y-2.5 shrink-0">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] shrink-0">
+            <Sparkles className="h-3 w-3 text-[var(--accent-hover)]" />
+            Try asking:
           </span>
-          {sampleQuestions.map((q, idx) => (
-            <button
-              key={idx}
-              onClick={() => handleSendMessage(q)}
-              disabled={loading}
-              className="text-xs px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-white transition whitespace-nowrap disabled:opacity-50"
-            >
-              {q}
-            </button>
-          ))}
+          {QUICK_PROMPTS.map((q) => {
+            const Icon = q.icon;
+            return (
+              <button
+                key={q.label}
+                type="button"
+                disabled={loading}
+                onClick={() => handleSendMessage(q.label)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--bg-surface-2)] hover:bg-[var(--accent-soft)] border border-[var(--border-subtle)] hover:border-[var(--accent-border)] text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-hover)] whitespace-nowrap transition-colors disabled:opacity-50"
+              >
+                <Icon className="h-3 w-3" />
+                <span>{q.label}</span>
+              </button>
+            );
+          })}
         </div>
-      </div>
 
-      {/* Input Form Bar */}
-      <div className="p-4 sm:p-5 bg-slate-900/90 border-t border-slate-800 shrink-0 backdrop-blur">
-        <div className="max-w-4xl mx-auto relative flex items-center">
+        <div className="flex items-end gap-2">
           <textarea
             ref={inputRef}
             rows={1}
             value={inputMessage}
             onChange={(e) => setInputMessage(e.target.value)}
             onKeyDown={handleKeyDown}
-            disabled={loading}
-            placeholder="Ask a question about the repository (e.g. 'Where is login handled?')..."
-            className="w-full pl-4 pr-12 py-3 bg-slate-950/80 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition resize-none leading-normal disabled:opacity-50 shadow-inner"
+            placeholder="Ask anything about this repository (architecture, bugs, functions, code)..."
+            aria-label="Chat message input"
+            className="flex-1 resize-none px-4 py-2.5 rounded-2xl bg-[var(--bg-surface-2)] border border-[var(--border-default)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-[var(--accent-soft)] transition-all"
           />
-
           <button
+            type="button"
             onClick={() => handleSendMessage()}
-            disabled={loading || !inputMessage.trim()}
-            className="absolute right-2 p-2 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:bg-slate-800 disabled:text-slate-600 text-white transition shadow-sm"
-            title="Send query (Enter)"
+            disabled={!inputMessage.trim() || loading}
+            aria-label="Send message"
+            className="h-10 px-4 rounded-2xl bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold inline-flex items-center gap-1.5 shadow-md transition-all disabled:opacity-45 disabled:cursor-not-allowed active:scale-95"
           >
-            {loading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
-            )}
+            <Send className="h-4 w-4" />
+            <span className="hidden sm:inline">Send</span>
           </button>
-        </div>
-        <div className="max-w-4xl mx-auto mt-2 flex items-center justify-between text-[11px] text-slate-500 px-1">
-          <span>Press Enter to send, Shift+Enter for new line</span>
-          <span>Offline & private: running strictly against local LLM</span>
         </div>
       </div>
     </div>
