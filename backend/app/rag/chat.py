@@ -408,6 +408,21 @@ class RepositoryChatEngine:
         entities_list = crud.get_project_entities(db, project_id) if (db and project_id) else []
         findings_list = crud.get_project_findings(db, project_id, limit=25)[0] if (db and project_id) else []
 
+        # 0. Conversational / greeting / capability intent
+        clean_q = re.sub(r"[^a-z0-9\s]", "", query_lower).strip()
+        greeting_phrases = {"hi", "hello", "hey", "hii", "hola", "good morning", "good evening", "how are you", "who are you", "what can you do", "help", "thanks", "thank you"}
+        if clean_q in greeting_phrases or clean_q.startswith(("hi ", "hello ", "hey ")):
+            proj_label = f"`{project.name}`" if project else "this repository"
+            file_count = project.total_files if project else len(files_list)
+            return (
+                f"Hello! I'm your **Repository AI Assistant** for {proj_label} ({file_count} files).\n\n"
+                "You can ask me anything about this codebase, for example:\n"
+                "- **Architecture & Stack:** *\"Summarize architecture\"* or *\"List key files and languages\"*\n"
+                "- **Code & Features:** *\"Where is auth or login handled?\"* or *\"Explain App.jsx\"*\n"
+                "- **Bugs & Security:** *\"What bugs or security issues exist?\"*\n\n"
+                "Just type any question and I'll inspect the code, AST, and dependency graph for you!"
+            )
+
         # 1. Findings / Security / Bugs / Errors / Quality intent
         security_keywords = ("bug", "error", "issue", "finding", "security", "vulnerab", "complex", "dead code", "warning", "problem", "secret")
         if any(k in query_lower for k in security_keywords) and findings_list:
@@ -483,17 +498,23 @@ class RepositoryChatEngine:
             if score > 0:
                 matching_chunks.append((score, c))
 
-        # If user asked about a specific concept with zero matches anywhere in the repository
+        # If user asked about a specific concept with zero exact keyword matches,
+        # still provide the closest semantic hit + helpful repository context like a chatbot
         if query_idents and (not matching_chunks or max(s for s, _ in matching_chunks) == 0):
-            available_hint = ""
-            if files_list:
-                sample_paths = ", ".join(f"`{pf.path}`" for pf in files_list[:5])
-                available_hint = f"\n\n**Available files you can ask about:** {sample_paths}"
-            return (
-                "Not enough information in the repository to answer this question. "
-                "The codebase contains no matching modules, functions, or documentation for this topic."
-                f"{available_hint}"
-            )
+            top_sem = all_chunks[0]
+            ext = Path(top_sem.file_path).suffix.lower()
+            lang_map = {".py": "python", ".js": "javascript", ".jsx": "jsx", ".ts": "typescript", ".tsx": "tsx", ".json": "json", ".md": "markdown", ".css": "css", ".html": "html"}
+            lang = lang_map.get(ext, "text")
+            snippet = "\n".join(top_sem.content.strip().splitlines()[:12]) if top_sem.content else ""
+            sample_paths = ", ".join(f"`{pf.path}`" for pf in files_list[:5]) if files_list else ""
+            parts = [
+                f"I couldn't find an exact match for **\"{' '.join(query_idents)}\"**, but here is the closest related code in [{top_sem.file_path}:{top_sem.start_line}-{top_sem.end_line}]:"
+            ]
+            if snippet:
+                parts.append(f"\n```{lang}\n{snippet}\n```")
+            if sample_paths:
+                parts.append(f"\n**Other files in `{project.name if project else 'this repo'}` you can ask about:** {sample_paths}")
+            return "\n".join(parts)
 
         # Pick top matching chunks (or top retrieved chunk if query was broad)
         if matching_chunks:
@@ -513,11 +534,9 @@ class RepositoryChatEngine:
 
         if best_chunk.content:
             snippet_lines = best_chunk.content.strip().splitlines()[:18]
-            lang = (best_chunk.language or "python").lower()
-            if lang in ("javascript (jsx)", "jsx"):
-                lang = "jsx"
-            elif lang == "javascript":
-                lang = "javascript"
+            ext = Path(best_chunk.file_path).suffix.lower()
+            lang_map = {".py": "python", ".js": "javascript", ".jsx": "jsx", ".ts": "typescript", ".tsx": "tsx", ".json": "json", ".md": "markdown", ".css": "css", ".html": "html"}
+            lang = getattr(best_chunk, "language", None) or lang_map.get(ext, "python")
             lines.append(f"\n```{lang}\n" + "\n".join(snippet_lines) + "\n```")
 
         if secondary:
