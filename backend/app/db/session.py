@@ -53,7 +53,21 @@ def get_db() -> Generator[Session, None, None]:
 def init_db() -> None:
     """
     Initialize all database tables defined in SQLAlchemy models.
+    Also applies safe idempotent column migrations for existing databases.
     """
     # Import models here to ensure they are registered with Base.metadata
     from app.db import models  # noqa: F401
+    from sqlalchemy import text
     Base.metadata.create_all(bind=engine)
+
+    # Ensure ProjectFile.content column exists on pre-created Postgres/SQLite tables
+    try:
+        with engine.begin() as conn:
+            if db_url.startswith("postgresql"):
+                conn.execute(text("ALTER TABLE project_files ADD COLUMN IF NOT EXISTS content TEXT;"))
+            else:
+                cols = [r[1] for r in conn.execute(text("PRAGMA table_info(project_files);")).fetchall()]
+                if "content" not in cols:
+                    conn.execute(text("ALTER TABLE project_files ADD COLUMN content TEXT;"))
+    except Exception:
+        pass

@@ -91,6 +91,7 @@ def save_project_files(
             language=item["language"],
             size_bytes=item["size_bytes"],
             line_count=item["line_count"],
+            content=item.get("content"),
         )
         for item in files_data
     ]

@@ -101,6 +101,7 @@ class ProjectFile(Base):
     language = Column(String(64), nullable=False, index=True)  # e.g. "Python", "Markdown"
     size_bytes = Column(Integer, nullable=False, default=0)
     line_count = Column(Integer, nullable=False, default=0)
+    content = Column(Text, nullable=True)  # Persisted source text for ephemeral cloud hosts
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     project = relationship("Project", back_populates="files")

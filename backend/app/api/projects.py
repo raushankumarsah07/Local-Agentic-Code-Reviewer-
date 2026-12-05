@@ -99,6 +99,61 @@ class ProjectDetail(BaseModel):
     languages: Dict[str, int] = Field(default_factory=dict)
 
 
+# --- Helpers ---
+
+def _persist_files_and_initial_graph(
+    db: Session,
+    project_id: str,
+    target_dir: Path,
+    scan_summary: ScanSummary,
+) -> None:
+    """Persist scanned file contents and initial dependency graph edges into DB."""
+    from app.graph.builder import DependencyGraphBuilder
+
+    files_payload = []
+    for f in scan_summary.files:
+        text_content = None
+        if (f.size_bytes or 0) <= 200_000:
+            try:
+                p = target_dir / f.path
+                if p.exists() and p.is_file():
+                    text_content = p.read_text(encoding="utf-8", errors="replace")
+            except Exception:
+                text_content = None
+        files_payload.append(
+            {
+                "path": f.path,
+                "language": f.language,
+                "size_bytes": f.size_bytes,
+                "line_count": f.line_count,
+                "content": text_content,
+            }
+        )
+    crud.save_project_files(db=db, project_id=project_id, files_data=files_payload)
+
+    try:
+        builder = DependencyGraphBuilder(project_root=target_dir, project_id=project_id)
+        graph_data = builder.export_json(include_external=True)
+        if graph_data.edges:
+            crud.save_graph_edges(
+                db,
+                project_id,
+                [
+                    {
+                        "source": e.source,
+                        "target": e.target,
+                        "edge_type": e.edge_type,
+                        "is_external": e.is_external,
+                        "imported_symbols": e.imported_symbols,
+                        "line_number": e.line_number,
+                    }
+                    for e in graph_data.edges
+                ],
+            )
+    except Exception:
+        pass
+
+
 # --- API Endpoints ---
 
 @router.post(
@@ -182,16 +237,7 @@ async def upload_project(
         total_size_bytes=scan_summary.total_size_bytes,
     )
 
-    files_payload = [
-        {
-            "path": f.path,
-            "language": f.language,
-            "size_bytes": f.size_bytes,
-            "line_count": f.line_count,
-        }
-        for f in scan_summary.files
-    ]
-    crud.save_project_files(db=db, project_id=project_id, files_data=files_payload)
+    _persist_files_and_initial_graph(db, project_id, target_dir, scan_summary)
 
     return ProjectUploadResponse(
         project_id=project_id,
@@ -294,16 +340,7 @@ async def clone_github_project(
         total_size_bytes=scan_summary.total_size_bytes,
     )
 
-    files_payload = [
-        {
-            "path": f.path,
-            "language": f.language,
-            "size_bytes": f.size_bytes,
-            "line_count": f.line_count,
-        }
-        for f in scan_summary.files
-    ]
-    crud.save_project_files(db=db, project_id=project_id, files_data=files_payload)
+    _persist_files_and_initial_graph(db, project_id, target_dir, scan_summary)
 
     return ProjectUploadResponse(
         project_id=project_id,
@@ -471,20 +508,30 @@ async def get_source_file(
                 detail="Security Violation: Path traversal attempt detected. Access denied.",
             )
 
-    if not resolved_file.exists() or not resolved_file.is_file():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"File '{file_path}' does not exist in project '{project_id}'.",
+    raw_text = None
+    if resolved_file.exists() and resolved_file.is_file():
+        try:
+            with open(resolved_file, "r", encoding="utf-8", errors="replace") as f:
+                raw_text = f.read()
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to read file: {str(e)}",
+            )
+    else:
+        # Fallback to persisted source content in DB (e.g. after ephemeral disk reset on Render)
+        db_file = (
+            db.query(crud.ProjectFile)
+            .filter(crud.ProjectFile.project_id == project_id, crud.ProjectFile.path == clean_rel)
+            .first()
         )
-
-    try:
-        with open(resolved_file, "r", encoding="utf-8", errors="replace") as f:
-            raw_text = f.read()
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to read file: {str(e)}",
-        )
+        if db_file and db_file.content is not None:
+            raw_text = db_file.content
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"File '{target_param}' does not exist in project '{project_id}' (or was too large to cache on ephemeral disk).",
+            )
 
     split_lines = raw_text.splitlines()
     lines = [
@@ -492,9 +539,9 @@ async def get_source_file(
         for idx, line in enumerate(split_lines)
     ]
 
-    rel_display_path = resolved_file.relative_to(project_root).as_posix()
-    size_bytes = resolved_file.stat().st_size
-    language = detect_language(resolved_file)
+    rel_display_path = clean_rel
+    size_bytes = resolved_file.stat().st_size if resolved_file.exists() else len(raw_text.encode("utf-8"))
+    language = detect_language(Path(clean_rel))
 
     return SourceFileResponse(
         project_id=project.id,
