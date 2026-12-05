@@ -5,18 +5,22 @@ import { api } from '../api/client';
 export default function ProjectsList({ onSelectProject, onNavigateUpload }) {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [slowWake, setSlowWake] = useState(false);
   const [error, setError] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
 
   const fetchProjects = async () => {
     setLoading(true);
+    setSlowWake(false);
     setError(null);
+    const slowTimer = setTimeout(() => setSlowWake(true), 3000);
     try {
       const data = await api.getProjects();
       setProjects(data);
     } catch (err) {
       setError(err.message || 'Failed to load projects');
     } finally {
+      clearTimeout(slowTimer);
       setLoading(false);
     }
   };
@@ -42,9 +46,23 @@ export default function ProjectsList({ onSelectProject, onNavigateUpload }) {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-500"></div>
-        <p className="text-slate-400 text-sm">Loading local repositories...</p>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-6">
+        <div className="flex items-center gap-3">
+          <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-[var(--accent-primary)]" />
+          <p className="text-sm text-[var(--text-secondary)]">
+            {slowWake
+              ? 'Waking up cloud backend (free tier takes ~30s on first visit)...'
+              : 'Loading repositories...'}
+          </p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {[1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-44 rounded-2xl bg-[var(--bg-surface-1)] border border-[var(--border-subtle)] animate-pulse"
+            />
+          ))}
+        </div>
       </div>
     );
   }

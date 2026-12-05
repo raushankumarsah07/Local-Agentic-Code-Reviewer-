@@ -53,12 +53,17 @@ async def lifespan(app: FastAPI):
     app.include_router(chat_router)
     print(f"[{settings.APP_NAME}] All routers registered. Server is fully ready.")
 
-    # Seed 5 demo projects if DB is empty & restore missing workspaces on ephemeral disks
-    try:
-        from app.db.seed_demo import ensure_demo_projects_seeded
-        ensure_demo_projects_seeded()
-    except Exception as exc:
-        print(f"[{settings.APP_NAME}] Demo seed skipped/warning: {exc}")
+    # Seed 5 demo projects in background so server binds port immediately (fast cold start)
+    import threading
+
+    def _background_seed():
+        try:
+            from app.db.seed_demo import ensure_demo_projects_seeded
+            ensure_demo_projects_seeded()
+        except Exception as exc:
+            print(f"[{settings.APP_NAME}] Demo seed skipped/warning: {exc}")
+
+    threading.Thread(target=_background_seed, daemon=True).start()
 
     yield
     print(f"[{settings.APP_NAME}] Shutting down.")

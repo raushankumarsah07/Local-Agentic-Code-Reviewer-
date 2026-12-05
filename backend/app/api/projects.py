@@ -727,9 +727,11 @@ async def get_file_ast(
 
     target_file = Path(project.path) / file_path
     if not target_file.exists() or not target_file.is_file():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"File '{file_path}' does not exist in project '{project_id}'.",
+        return ParsedFile(
+            file_path=file_path,
+            language="Unknown",
+            is_parsable=False,
+            error_message="Source file not cached on ephemeral disk; re-upload or run analysis to inspect AST.",
         )
 
     parser = PythonParser()
