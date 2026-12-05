@@ -226,10 +226,11 @@ export function buildFlowGraph(
   // ── 1. OVERVIEW LEVEL: One node per top-level folder ─────────────────────
   if (level === 'overview') {
     const folderMap = new Map();
+    const forceShowFolders = showIsolated || enriched.connectedCount === 0;
 
     enriched.nodes.forEach((n) => {
       if (n.is_external && !showExternal) return;
-      if (!n.is_external && !showIsolated && n.is_isolated) return;
+      if (!n.is_external && !forceShowFolders && n.is_isolated) return;
       if (folderFilter !== 'all' && n.folder !== folderFilter) return;
 
       const key = n.folder;

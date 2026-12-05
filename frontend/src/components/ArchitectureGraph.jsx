@@ -783,6 +783,33 @@ function ArchitectureGraphCanvas({
         </div>
       )}
 
+      {/* Helpful Canvas Overlay if filters/isolated hiding leaves 0 visible nodes */}
+      {!layouting && styledNodes.length === 0 && enriched.nodes.length > 0 && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none p-4">
+          <div className="pointer-events-auto max-w-md rounded-2xl bg-[var(--bg-surface-1)]/95 backdrop-blur-md border border-[var(--border-default)] p-6 text-center shadow-2xl space-y-3">
+            <Unlink className="h-8 w-8 text-[var(--status-warning)] mx-auto" />
+            <h4 className="text-sm font-bold text-[var(--text-primary)]">
+              No Connected Nodes Matching Current Filters
+            </h4>
+            <p className="text-xs text-[var(--text-muted)]">
+              This repository has {enriched.isolatedFiles.length} file(s) with no import edges or hidden by active filters.
+            </p>
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowIsolated(true);
+                  resetFilters();
+                }}
+                className="px-4 py-2 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold transition-colors"
+              >
+                Show All Files
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Isolated Files Side List Drawer */}
       {isolatedDrawerOpen && (
         <aside
