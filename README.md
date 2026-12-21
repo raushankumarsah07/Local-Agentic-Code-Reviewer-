@@ -125,9 +125,9 @@ flowchart TD
 
 ---
 
-This team works on connecting the application’s components and verifying the end-to-end experience. Its focus includes testing key workflows, checking that the frontend and backend work together, and documenting setup or known limitations.
-Team members: saurav bharti
-Contribution: integration and system testing
+This team works on the backend pipeline that scans and parses Python projects, builds dependency graphs, and runs deterministic code analysis. Its focus includes complexity metrics, dead-code detection, and security findings.
+Team members: Raushan Kumar Sah
+Contribution: Backend analysis
 
 ## Installation & Setup
 
@@ -136,9 +136,6 @@ Contribution: integration and system testing
 - **Python**: 3.11+
 - **Node.js**: 18+ and `npm`
 - **Ollama** or **llama.cpp** (optional for static analysis; required for LLM explanations and repository chat)
-
-
-
 
 ### 1. Clone the Repository
 
