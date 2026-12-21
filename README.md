@@ -124,6 +124,11 @@ flowchart TD
 
 ---
 
+This team works on connecting the application’s components and verifying the end-to-end experience. Its focus includes testing key workflows, checking that the frontend and backend work together, and documenting setup or known limitations.
+Team members: chistraj singh
+Contribution: integration and system testing
+
+
 ## Installation & Setup
 
 ### Prerequisites
