@@ -124,6 +124,10 @@ flowchart TD
 
 ---
 
+This team works on the agent workflow and locally run AI features. Its focus includes coordinating analysis steps, retrieving relevant code context, and generating evidence-grounded explanations or repository chat responses.
+Team members: [Anuj Mathpal]
+Contribution: Agent Workflow, Local LLM, and RAG
+
 ## Installation & Setup
 
 ### Prerequisites
