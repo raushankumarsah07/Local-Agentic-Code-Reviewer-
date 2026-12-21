@@ -125,30 +125,27 @@ flowchart TD
 
 ---
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-This team works on the agent workflow and locally run AI features. Its focus includes coordinating analysis steps, retrieving relevant code context, and generating evidence-grounded explanations or repository chat responses.
-Team members: Anuj Mathpal
-Contribution: Agent Workflow, Local LLM, and RAG
-=======
-<<<<<<< HEAD
-This team works on the agent workflow and locally run AI features. Its focus includes coordinating analysis steps, retrieving relevant code context, and generating evidence-grounded explanations or repository chat responses.
-Team members: chistraj singh
-Contribution: frontend analysis
-=======
-This team works on connecting the application’s components and verifying the end-to-end experience. Its focus includes testing key workflows, checking that the frontend and backend work together, and documenting setup or known limitations.
-Team members: saurav bharti
-Contribution: integration and system testing
+## Team Contributions
 
-This team works on the web interface for exploring analyzed projects. Its focus includes the project dashboard, interactive architecture graph, findings view, and source-code viewer.
-Team members: chistraj singh
-Contribution: frontend and architecture visualization 
-=======
+### Team 1 — Backend and Static Analysis
+**Team members:** [Add names]
 
->>>>>>> 757a1b8 (docs(readme): add team responsibilities and contributions for integration and testing)
+Developed backend services for scanning and parsing Python projects, building dependency graphs, and running deterministic code analysis, including complexity measurement, dead-code detection, circular-dependency analysis, and security checks.
 
->>>>>>> be10705984d8036c1d7e91ecb3d1dd7972a98ac6
->>>>>>> 2f24d3a4fe5a26c370a631c920e57398bde21821
+### Team 2 — Frontend and Architecture Visualization
+**Team members:** Chistraj Singh
+
+Developed the React frontend for exploring projects, including the project dashboard, interactive architecture graph, findings view, and source-code viewer.
+
+### Team 3 — Agent Workflow, Local LLM, and RAG
+**Team members:** Anuj Mathpal
+
+Built the agent workflow and locally run AI features, including retrieval of relevant code context and evidence-grounded explanations and repository chat.
+
+### Team 4 — Integration and System Testing
+**Team members:** Saurav Bharti
+
+Integrated the application components and verified end-to-end workflows across the frontend, backend APIs, and analysis pipeline. Documented setup steps and known limitations.
 
 ## Installation & Setup
 
