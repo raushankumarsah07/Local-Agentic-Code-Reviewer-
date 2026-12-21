@@ -15,9 +15,10 @@ An offline, privacy-first, agentic software engineering platform that automatica
 
 > **"Deterministic Analysis Decides the Facts; The LLM Explains Findings from Evidence."**
 
-Pure LLM-based code reviewers suffer from hallucinations, non-deterministic outputs, context window choke, and poor mathematical reasoning (missing indirect circular dependencies or guessing cyclomatic complexity). 
+Pure LLM-based code reviewers suffer from hallucinations, non-deterministic outputs, context window choke, and poor mathematical reasoning (missing indirect circular dependencies or guessing cyclomatic complexity).
 
 This platform uses a **Hybrid Architecture**:
+
 1. **Mathematical & Deterministic Engines** establish ground-truth facts:
    - AST Parsing (`ast.parse`) extracts exact classes, methods, and symbols.
    - NetworkX graph algorithms (Tarjan's SCC) detect circular dependencies in $O(V+E)$ time with zero false positives.
@@ -152,17 +153,20 @@ Contribution: frontend and architecture visualization
 ## Installation & Setup
 
 ### Prerequisites
+
 - **Python**: 3.11+
 - **Node.js**: 18+ and `npm`
 - **Ollama** or **llama.cpp** (optional for static analysis; required for LLM explanations and repository chat)
 
 ### 1. Clone the Repository
+
 ```bash
 git clone https://github.com/raushankumarsah07/Local-Agentic-Code-Reviewer-.git
 cd "Local Agentic Code Reviewer and Architecture Grapher"
 ```
 
 ### 2. Backend Setup
+
 ```bash
 # Create and activate Python virtual environment
 python3 -m venv .venv
@@ -173,6 +177,7 @@ pip install -r backend/requirements.txt
 ```
 
 ### 3. Frontend Setup
+
 ```bash
 cd frontend
 npm install
@@ -180,7 +185,9 @@ cd ..
 ```
 
 ### 4. Environment Configuration
+
 Create or edit `.env` in the root directory:
+
 ```env
 # Application Settings
 APP_NAME="Local Agentic Code Reviewer and Architecture Grapher"
@@ -202,6 +209,7 @@ LLM_TIMEOUT_SECONDS=60.0
 ```
 
 ### 5. Start Local LLM (Optional for LLM features)
+
 ```bash
 # Pull model and start Ollama
 ollama pull llama3.2:3b
@@ -213,18 +221,23 @@ ollama serve
 ## Running the Application
 
 ### Start the Backend
+
 ```bash
 source .venv/bin/activate
 uvicorn backend.app.main:app --reload --port 8000
 ```
+
 API Documentation will be available at: `http://127.0.0.1:8000/docs`
 
 ### Start the Frontend
+
 In a new terminal:
+
 ```bash
 cd frontend
 npm run dev
 ```
+
 Open your browser at: `http://127.0.0.1:5173`
 
 ---
@@ -258,7 +271,7 @@ Use this sequence for project demonstrations or viva presentations:
    - Click **Download `.md`** to verify local file export.
 7. **Chat with Repository**:
    - Click the **"Chat with Repository"** tab.
-   - Ask: *"Where is calculation history saved and what security flaws exist?"*
+   - Ask: _"Where is calculation history saved and what security flaws exist?"_
    - Show how the LLM answers strictly using retrieved chunks and provides exact clickable citations `[history.py:L18-20]`.
 
 ---
@@ -292,6 +305,7 @@ python scripts/generate_eval_templates.py
 ## Performance & Benchmark Highlights
 
 ### Stage Latency Breakdown (Evaluated on `sample_calculator`)
+
 - **Scan & Ingestion**: $8.7\text{ ms}$
 - **AST Parsing**: $5.6\text{ ms}$
 - **NetworkX Graph & Metrics**: $5.4\text{ ms}$
@@ -303,13 +317,14 @@ python scripts/generate_eval_templates.py
 - **Peak RAM Allocation**: $\approx 184\text{ MB}$
 
 ### Hybrid vs. LLM-Only Architectural Benchmark
-| Metric | Pure LLM Prompting | Hybrid Architecture (Our Platform) | Advantage |
-| :--- | :---: | :---: | :---: |
-| **Fact Precision** | $58.0\%$ | **$100.0\%$** | **$+42\%$ Grounded Truth** |
-| **Fact Hallucination Rate** | $32.0\%$ | **$0.0\%$** | **Zero Hallucination** |
-| **Average Task Latency** | $3,080\text{ ms}$ | **$35.4\text{ ms}$** | **$87\times$ Faster** |
-| **Token Cost for Facts** | $5,220\text{ tokens}$ | **$0\text{ tokens}$** | **$100\%$ Token Savings** |
-| **Circular Import Accuracy** | $45.0\%$ | **$100.0\%$ (Tarjan SCC)** | Mathematical guarantee |
+
+| Metric                       |  Pure LLM Prompting   | Hybrid Architecture (Our Platform) |         Advantage          |
+| :--------------------------- | :-------------------: | :--------------------------------: | :------------------------: |
+| **Fact Precision**           |       $58.0\%$        |           **$100.0\%$**            | **$+42\%$ Grounded Truth** |
+| **Fact Hallucination Rate**  |       $32.0\%$        |            **$0.0\%$**             |   **Zero Hallucination**   |
+| **Average Task Latency**     |   $3,080\text{ ms}$   |        **$35.4\text{ ms}$**        |   **$87\times$ Faster**    |
+| **Token Cost for Facts**     | $5,220\text{ tokens}$ |       **$0\text{ tokens}$**        | **$100\%$ Token Savings**  |
+| **Circular Import Accuracy** |       $45.0\%$        |     **$100.0\%$ (Tarjan SCC)**     |   Mathematical guarantee   |
 
 ---
 
@@ -366,6 +381,3 @@ python scripts/generate_eval_templates.py
 ## License
 
 This project is licensed under the MIT License. See `LICENSE` for details.
-
-
-

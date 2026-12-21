@@ -74,18 +74,16 @@ export default function Sidebar({
             ? `Select or upload a project first to open ${item.label}`
             : item.label
         }
-        className={`group w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] ${
-          isActive
+        className={`group w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] ${isActive
             ? 'bg-[var(--accent-soft)] text-[var(--accent-hover)] border border-[var(--accent-border)] shadow-sm'
             : isDisabled
-            ? 'text-[var(--text-muted)] opacity-45 cursor-not-allowed border border-transparent'
-            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] border border-transparent'
-        } ${collapsed ? 'justify-center px-2' : ''}`}
+              ? 'text-[var(--text-muted)] opacity-45 cursor-not-allowed border border-transparent'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-2)] border border-transparent'
+          } ${collapsed ? 'justify-center px-2' : ''}`}
       >
         <Icon
-          className={`h-4 w-4 shrink-0 transition-transform duration-150 ${
-            isActive ? 'text-[var(--accent-hover)]' : 'group-hover:scale-105'
-          }`}
+          className={`h-4 w-4 shrink-0 transition-transform duration-150 ${isActive ? 'text-[var(--accent-hover)]' : 'group-hover:scale-105'
+            }`}
         />
         {!collapsed && (
           <>
@@ -104,9 +102,8 @@ export default function Sidebar({
   return (
     <aside
       aria-label="Primary Sidebar"
-      className={`shrink-0 flex flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface-1)] transition-all duration-200 ${
-        collapsed ? 'w-[68px]' : 'w-60'
-      }`}
+      className={`shrink-0 flex flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface-1)] transition-all duration-200 ${collapsed ? 'w-[68px]' : 'w-60'
+        }`}
     >
       {/* Brand Header */}
       <div className="h-16 px-3.5 flex items-center justify-between border-b border-[var(--border-subtle)]">
@@ -114,9 +111,8 @@ export default function Sidebar({
           type="button"
           onClick={() => onSelectSection('projects')}
           aria-label="Go to Projects home"
-          className={`flex items-center gap-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] rounded-lg ${
-            collapsed ? 'justify-center w-full' : ''
-          }`}
+          className={`flex items-center gap-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] rounded-lg ${collapsed ? 'justify-center w-full' : ''
+            }`}
         >
           <div className="h-9 w-9 shrink-0 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-md">
             <Layers className="h-4.5 w-4.5 text-white" />

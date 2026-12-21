@@ -41,7 +41,7 @@ class Settings(BaseSettings):
 
     # Local LLM Runtime Settings (llama.cpp / llama-server, OpenAI-compatible)
     LLM_BACKEND: str = Field(default="llama.cpp", description="Local LLM backend runtime (llama.cpp)")
-    LLM_BASE_URL: str = Field(default="http://127.0.0.1:8080/v1", description="OpenAI-compatible base URL for llama-server")
+    LLM_BASE_URL: str = Field(default="http://127.0.0.1:8085/v1", description="OpenAI-compatible base URL for llama-server")
     LLM_MODEL: str = Field(default="llama3.2", description="Local LLM model name")
     LLM_TEMPERATURE: float = Field(default=0.1, description="Sampling temperature for deterministic generation")
     LLM_CONTEXT_SIZE: int = Field(default=4096, description="Context window size in tokens")
