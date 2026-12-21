@@ -128,6 +128,14 @@ flowchart TD
 This team works on the agent workflow and locally run AI features. Its focus includes coordinating analysis steps, retrieving relevant code context, and generating evidence-grounded explanations or repository chat responses.
 Team members: anuj mathpal
 
+This team works on connecting the application’s components and verifying the end-to-end experience. Its focus includes testing key workflows, checking that the frontend and backend work together, and documenting setup or known limitations.
+Team members: saurav bharti
+Contribution: integration and system testing
+
+This team works on the web interface for exploring analyzed projects. Its focus includes the project dashboard, interactive architecture graph, findings view, and source-code viewer.
+Team members: chistraj singh
+Contribution: frontend and architecture visualization
+
 ## Installation & Setup
 
 ### Prerequisites
