@@ -125,28 +125,6 @@ flowchart TD
 
 ---
 
-## Team Contributions
-
-### Team 1 — Backend and Static Analysis
-**Team members:** [Add names]
-
-Developed backend services for scanning and parsing Python projects, building dependency graphs, and running deterministic code analysis, including complexity measurement, dead-code detection, circular-dependency analysis, and security checks.
-
-### Team 2 — Frontend and Architecture Visualization
-**Team members:** Chistraj Singh
-
-Developed the React frontend for exploring projects, including the project dashboard, interactive architecture graph, findings view, and source-code viewer.
-
-### Team 3 — Agent Workflow, Local LLM, and RAG
-**Team members:** Anuj Mathpal
-
-Built the agent workflow and locally run AI features, including retrieval of relevant code context and evidence-grounded explanations and repository chat.
-
-### Team 4 — Integration and System Testing
-**Team members:** Saurav Bharti
-
-Integrated the application components and verified end-to-end workflows across the frontend, backend APIs, and analysis pipeline. Documented setup steps and known limitations.
-
 ## Installation & Setup
 
 ### Prerequisites
