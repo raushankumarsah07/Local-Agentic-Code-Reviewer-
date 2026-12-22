@@ -125,10 +125,6 @@ flowchart TD
 
 ---
 
-This team works on the backend pipeline that scans and parses Python projects, builds dependency graphs, and runs deterministic code analysis. Its focus includes complexity metrics, dead-code detection, and security findings.
-Team members: Raushan Kumar Sah
-Contribution: Backend analysis
-
 ## Contributors
 
 - **Raushan Kumar Sah** – [@raushankumarsah07](https://github.com)
