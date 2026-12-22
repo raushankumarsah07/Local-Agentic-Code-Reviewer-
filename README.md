@@ -129,6 +129,13 @@ This team works on the backend pipeline that scans and parses Python projects, b
 Team members: Raushan Kumar Sah
 Contribution: Backend analysis
 
+## Contributors
+
+- **Raushan Kumar Sah** – [@raushankumarsah07](https://github.com)
+- **Anuj Mathpal** – [@anujmathpal123](https://github.com)
+- **Chistraj Singh** – [@chistrajsingh-svg](https://github.com)
+- **Saurav Bharti** – [@sauravbharti4536](https://github.com)
+
 ## Installation & Setup
 
 ### Prerequisites
